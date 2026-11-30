@@ -1142,3 +1142,7 @@ main { display: flex; flex: 1; min-height: 0; }
 
 .releases-page small.config-date-latest { color:var(--success,#56cb9b); font-weight:600; }
 .releases-page small.config-date-second { color:var(--accent); }
+
+.working-editor-find { display:flex; align-items:center; flex-wrap:wrap; gap:6px; padding:0 12px; }
+.working-editor-find input { flex:1; min-width:10em; }
+.syntax-mirror mark { background:#ffe08a; color:#201a0c; }

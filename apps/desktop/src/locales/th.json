@@ -1,4 +1,9 @@
 {
+  "Find in file": "ค้นหาในไฟล์",
+  "Previous match": "ผลลัพธ์ก่อนหน้า",
+  "Next match": "ผลลัพธ์ถัดไป",
+  "No matches": "ไม่พบข้อความ",
+  "Close search": "ปิดการค้นหา",
   "Dismiss fetch summary": "ปิดสรุปผลการ fetch",
   "Latest config update": "แก้ config ล่าสุด",
   "Second latest config update": "แก้ config ล่าสุดอันดับสอง",
