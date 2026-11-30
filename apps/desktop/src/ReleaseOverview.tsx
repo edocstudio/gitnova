@@ -258,6 +258,17 @@ type RepositoryNavigation = {
   onOpenRepository: (membershipId: string) => void;
   navigationBusy: boolean;
 };
+function RunningFetches({items}:{items:FetchReport['running']}){
+  const [now,setNow]=useState(Date.now);
+  useEffect(()=>{
+    const timer=window.setInterval(()=>setNow(Date.now()),1000);
+    return ()=>window.clearInterval(timer);
+  },[]);
+  return <ul className="running-fetches">{items.map(item=><li key={item.repositoryId}>
+    {item.name} · {t('{0}s elapsed',[Math.max(0,Math.floor((now-item.started)/1000))])}
+  </li>)}</ul>;
+}
+
 export function ReleaseOverview({workspace,onOpenRepository,navigationBusy}:{workspace:Workspace} & RepositoryNavigation){
   const members=useMemo(()=>{
     const seen=new Set<string>();
@@ -392,6 +403,7 @@ export function ReleaseOverview({workspace,onOpenRepository,navigationBusy}:{wor
         <span style={{width:(report.total?100*report.done/report.total:0)+'%'}}/></div>
       <span role="status"><strong>{t(fetching?'Fetching…':'Fetch complete')}</strong> · {t('Processed {0} of {1} repositories',[report.done,report.total])} · {t('Fetched {0}',[report.done-report.skipped-report.failures.length])}
         {report.skipped>0&&<> · {t('Skipped {0} without remotes',[report.skipped])}</>}</span>
+      {fetching&&report.running.length>0&&<RunningFetches items={report.running}/>}
       {report.failures.length>0&&<><details><summary>{t('Failed {0}',[report.failures.length])}</summary>
         <ul>{report.failures.map(({member,reason})=><li key={member.id}>{member.name} · {t(reason)}</li>)}</ul></details>
         <button disabled={fetching||navigationBusy} onClick={()=>void startFetch(true)}>{t('Retry failed')}</button></>}

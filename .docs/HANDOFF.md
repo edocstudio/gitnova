@@ -4,6 +4,12 @@ Updated: 2026-11-30 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
 first. This checkpoint supplements the latest user request and live Git/process
 state. Communicate with this user in Thai.
 
+## Concurrent workspace fetch
+
+Version 1.19.0 on `perf/concurrent-workspace-fetch`. Releases schedules up to three distinct deployment repositories concurrently and shares each repository/remote result across mapped rows. Periodic and workspace fetches queue by repository identity across linked worktrees. Active targets display their elapsed time. Three native fetch slots keep network waits out of the interactive command pool.
+
+All 113 frontend tests and the targeted real-Git workspace fetch browser test passed. The macOS Desktop bundle passed signature, embedded assets, installed binary comparison and native WebView smoke. Performance on the user’s private 37 repositories has not been timed.
+
 ## Branch dropdown consistency
 
 Version 1.18.1 on `fix/consistent-branch-dropdowns` (base a8e3e82). Promote source and target, hosted request source and target, push destination, comparison branches and the workspace deployment reference share a native select with manual entry. New branch creation still accepts a name. Promote uses the selected remote’s locally fetched branches and clears its selection when switching remotes. All 112 frontend unit tests and seven targeted real-Git browser scenarios passed. The Desktop bundle passed signature, embedded UI, native WebView smoke and installed binary comparison.

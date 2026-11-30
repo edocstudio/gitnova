@@ -188,7 +188,7 @@ export function App() {
     else setSessions(old => {const current=old[id];if(!current)return old;const status=reuseObserved(current.page.status,snapshot.changes.status),tracking=reuseObserved(current.page.tracking,snapshot.tracking);return status===current.page.status&&tracking===current.page.tracking?old:retainGraphSessions(old,id,{...current,page:{...current.page,status,tracking}});});
   }, [load]);
   const onAutoFetchBusy=useCallback((value:boolean)=>{writingRef.current=value||foregroundWriteBusy;if(value)writeEpoch.current++;setAutoFetchBusy(value);},[foregroundWriteBusy]);
-  const autoFetch=useAutoFetch(selectedId,Boolean(lockRecovery)||terminalEntries.length>0||!currentStatus||busy||graphBusy||foregroundWriteBusy||settingsOpen||menu||searchOpen||Boolean(graphIntent)||Boolean(selectedId&&merges[selectedId]&&merges[selectedId].phase!=='none'),onAutoFetchBusy,async id=>{window.dispatchEvent(new Event('gitnova-remotes-changed'));await refreshWorking(id);});
+  const autoFetch=useAutoFetch(selectedId,selected?.repositoryId,Boolean(lockRecovery)||terminalEntries.length>0||!currentStatus||busy||graphBusy||foregroundWriteBusy||settingsOpen||menu||searchOpen||Boolean(graphIntent)||Boolean(selectedId&&merges[selectedId]&&merges[selectedId].phase!=='none'),onAutoFetchBusy,async id=>{window.dispatchEvent(new Event('gitnova-remotes-changed'));await refreshWorking(id);});
   useEffect(() => {
     setLockRecovery(null); sequence.current++; setSearchOpen(false); setGraphIntent(null); setGraphBusy(false); setError(''); setSyncError(''); setDetail(null); setRelated({ subs: [], trees: [], error: '', loading: false });
     if (!selectedId) return;

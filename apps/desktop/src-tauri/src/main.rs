@@ -905,10 +905,25 @@ async fn auto_fetch(
     membership_id: String,
     remote: Option<String>,
 ) -> Result<Option<String>, AppError> {
-    run(state, move |a| {
-        a.background_fetch(&membership_id, remote.as_deref())
+    // Keep network waits out of the two slots used by interactive reads.
+    static FETCH_SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(3);
+    let admission = COMMAND_QUEUE.clone().try_acquire_owned().map_err(|_| {
+        AppError::new(
+            "busy",
+            "GitNova is busy; wait for the current operation to finish.",
+        )
+    })?;
+    let permit = FETCH_SLOTS
+        .acquire()
+        .await
+        .map_err(|_| AppError::new("state", "Native command queue is unavailable."))?;
+    let app = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _slots = (admission, permit);
+        app.background_fetch(&membership_id, remote.as_deref())
     })
     .await
+    .map_err(|e| AppError::new("worker", e.to_string()))?
 }
 #[tauri::command]
 async fn fetch_remote(

@@ -1137,3 +1137,5 @@ main { display: flex; flex: 1; min-height: 0; }
 
 .release-env-editor {display:flex;align-items:center;gap:.4rem;margin-bottom:.4rem}
 .release-env-editor input {min-width:0;flex:1}
+
+.running-fetches {display:flex;flex-wrap:wrap;gap:12px;flex-basis:100%;list-style:none;margin:0;padding:0;font-variant-numeric:tabular-nums}

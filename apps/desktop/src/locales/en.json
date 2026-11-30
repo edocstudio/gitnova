@@ -35,6 +35,7 @@
   "{0} repositories": "{0} repositories",
   "Fetching\u2026": "Fetching…",
   "Fetch complete": "Fetch complete",
+  "{0}s elapsed": "{0}s elapsed",
   "Fetch workspace": "Fetch workspace",
   "Processed {0} of {1} repositories": "Processed {0} of {1} repositories",
   "Fetched {0}": "Fetched {0}",
