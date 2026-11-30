@@ -1,3 +1,4 @@
+import {BranchField} from './BranchField';
 import { useEffect, useRef, useState } from 'react';
 import { api, errorMessage } from './api';
 import { connections } from './connection-store';
@@ -144,15 +145,14 @@ export function PromotionDialog({membershipId, currentBranch, candidates, initia
         <p>{t('Copy whole files from a remote branch into a new review branch. Your current checkout and staging stay in place.')}</p>
         <fieldset disabled={busy}>
           <div className="promotion-grid">
-            <label><span id="promotion-remote-label">{t('Remote')}</span><select aria-labelledby="promotion-remote-label" value={remote} onChange={event => {setRemote(event.target.value);setTarget('');}} required>
+            <label><span id="promotion-remote-label">{t('Remote')}</span><select aria-labelledby="promotion-remote-label" value={remote} onChange={event => {setRemote(event.target.value);setSource('');setTarget('');}} required>
               <option value="">{t('Choose a remote')}</option>{remotes?.remotes.map(name => <option key={name}>{name}</option>)}
             </select></label>
             <label><span id="promotion-result-label">{t('After publishing')}</span><select aria-labelledby="promotion-result-label" value={createRequest ? 'request' : 'branch'} onChange={event=>setCreateRequest(event.target.value === 'request')}>
               <option value="request">{t('Review a pull or merge request')}</option><option value="branch">{t('Publish branch only')}</option>
             </select></label>
-            <label>{t('Source branch')}<input list="promotion-branches" value={source} required maxLength={256} onChange={event=>setSource(event.target.value)} placeholder="main" /></label>
-            <label>{t('Target branch')}<input list="promotion-branches" value={target} required maxLength={256} onChange={event=>setTarget(event.target.value)} placeholder="release" /></label>
-            <datalist id="promotion-branches">{knownBranches.map(name=><option key={name} value={name}/>)}</datalist>
+            <BranchField key={'source/'+remote} label={t('Source branch')} value={source} choices={knownBranches} disabled={!remote} onChange={setSource}/>
+            <BranchField key={'target/'+remote} label={t('Target branch')} value={target} choices={knownBranches} disabled={!remote} onChange={setTarget}/>
             <label>{t('New review branch')}<input value={branch} maxLength={256} placeholder={defaults || 'promote/selected-files'} onChange={event=>setBranch(event.target.value)} /></label>
             <label>{t('Title')}<input value={title} maxLength={1024} placeholder={titleValue} onChange={event=>setTitle(event.target.value)} /></label>
           </div>

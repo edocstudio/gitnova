@@ -1,4 +1,7 @@
 {
+  "Dismiss fetch summary": "ปิดสรุปผลการ fetch",
+  "Latest config update": "แก้ config ล่าสุด",
+  "Second latest config update": "แก้ config ล่าสุดอันดับสอง",
   "Could not save release settings.": "บันทึกการตั้งค่า Releases ไม่สำเร็จ",
   "Environment {0}": "สภาพแวดล้อม {0}",
   "Move {0} up": "เลื่อน {0} ขึ้น",
@@ -35,6 +38,7 @@
   "{0} repositories": "{0} โปรเจกต์",
   "Fetching\u2026": "กำลังดึงข้อมูล…",
   "Fetch complete": "ดึงข้อมูลเสร็จแล้ว",
+  "{0}s elapsed": "ผ่านไป {0} วินาที",
   "Fetch workspace": "ดึงข้อมูลทั้งเวิร์กสเปซ",
   "Processed {0} of {1} repositories": "ตรวจแล้ว {0} จาก {1} โปรเจกต์",
   "Fetched {0}": "ดึงข้อมูลแล้ว {0}",

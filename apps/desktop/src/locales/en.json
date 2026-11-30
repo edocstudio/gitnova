@@ -1,4 +1,7 @@
 {
+  "Dismiss fetch summary": "Dismiss fetch summary",
+  "Latest config update": "Latest config update",
+  "Second latest config update": "Second latest config update",
   "Could not save release settings.": "Could not save release settings.",
   "Environment {0}": "Environment {0}",
   "Move {0} up": "Move {0} up",
@@ -35,6 +38,7 @@
   "{0} repositories": "{0} repositories",
   "Fetching\u2026": "Fetching…",
   "Fetch complete": "Fetch complete",
+  "{0}s elapsed": "{0}s elapsed",
   "Fetch workspace": "Fetch workspace",
   "Processed {0} of {1} repositories": "Processed {0} of {1} repositories",
   "Fetched {0}": "Fetched {0}",

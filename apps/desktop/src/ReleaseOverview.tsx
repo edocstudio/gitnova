@@ -34,15 +34,23 @@ function ConfirmVersion({scope,environment,onDone,onCancel}:{scope:string;enviro
     <button>{t('Save confirmation')}</button><button type="button" onClick={onCancel}>{t('Cancel')}</button>
   </form>;
 }
-function ConfigDate({value}:{value?:string|null}){
-  if(!value||!Number.isFinite(Date.parse(value)))return <small>{t('Config date unavailable')}</small>;
-  return <small>{t('Config updated')} · <time dateTime={value}>{stamp(value)}</time></small>;
+function configUpdateTimes(config:ConfigEvidence|undefined,environments:string[]){
+  const times=environments.map(id=>config?.images?.overlays[id.toLowerCase()])
+    .filter(result=>result?.image && result.configUpdatedAt)
+    .map(result=>Date.parse(result!.configUpdatedAt!)).filter(Number.isFinite);
+  return [...new Set(times)].sort((a,b)=>b-a);
 }
-function ConfigImage({config,env}:{config:ConfigEvidence;env:string}){
+function ConfigDate({value,times}:{value?:string|null;times:number[]}){
+  if(!value||!Number.isFinite(Date.parse(value)))return <small>{t('Config date unavailable')}</small>;
+  const rank=times.length>1?times.indexOf(Date.parse(value)):-1;
+  const latest=rank===0,second=rank===1;
+  return <small className={latest?'config-date-latest':second?'config-date-second':undefined}>{t(latest?'Latest config update':second?'Second latest config update':'Config updated')} · <time dateTime={value}>{stamp(value)}</time></small>;
+}
+function ConfigImage({config,env,times}:{config:ConfigEvidence;env:string;times:number[]}){
   const result=config.images?.overlays[env];
   return <div className="config-image"><small>{t('Image from config')}</small>
     {result?.image?<strong><code>{result.image}</code></strong>:<p role="status">{t(config.error||result?.error||'Image unavailable')}</p>}
-    {result?.image&&<ConfigDate value={result.configUpdatedAt}/>}
+    {result?.image&&<ConfigDate times={times} value={result.configUpdatedAt}/>}
     <small title={config.images?.revision}>{config.deployName} · {config.mapping.reference.replace(/^refs\/(heads|remotes)\//,'')} {config.images?.revision.slice(0,12)}</small>
     <small>{config.mapping.overlays[env]} · {config.mapping.container}</small></div>;
 }
@@ -51,6 +59,7 @@ function ReleaseDetails({member,info,config,onConfirmed,environments,workspace,l
   const [editing,setEditing]=useState(false);
   const open=(url:string)=>{setError('');void api.openCiUrl(url).catch(e=>setError(errorMessage(e)));};
 
+  const times=configUpdateTimes(config,environments);
   return <aside className="release-detail"><h2><Icon name="folder" size={18}/>{member.name}</h2>
     <button disabled={navigationBusy} onClick={()=>onOpenRepository(member.id)}>{t('Open repository in History')}</button>
     <button aria-expanded={editing} onClick={()=>setEditing(v=>!v)}>{t('Configure release images')}</button>
@@ -62,7 +71,7 @@ function ReleaseDetails({member,info,config,onConfirmed,environments,workspace,l
       const prod=id===production?info?.production:null;
       const mapped=config&&Object.hasOwn(config.mapping.overlays,id)&&config.mapping.overlays[id];
       return <section key={id}><h3>{labels.get(id)}</h3>
-      {mapped&&config&&<ConfigImage config={config} env={id}/>}
+      {mapped&&config&&<ConfigImage times={times} config={config} env={id}/>}
       {mapped&&(prod||manual)&&<small>{t('Deployment evidence')}</small>}
       {prod?<><strong>{prod.tag||prod.sha.slice(0,12)}</strong><p><code>{prod.sha}</code></p>
         {prod.finished&&<small>{stamp(prod.finished)}</small>}
@@ -258,6 +267,17 @@ type RepositoryNavigation = {
   onOpenRepository: (membershipId: string) => void;
   navigationBusy: boolean;
 };
+function RunningFetches({items}:{items:FetchReport['running']}){
+  const [now,setNow]=useState(Date.now);
+  useEffect(()=>{
+    const timer=window.setInterval(()=>setNow(Date.now()),1000);
+    return ()=>window.clearInterval(timer);
+  },[]);
+  return <ul className="running-fetches">{items.map(item=><li key={item.repositoryId}>
+    {item.name} · {t('{0}s elapsed',[Math.max(0,Math.floor((now-item.started)/1000))])}
+  </li>)}</ul>;
+}
+
 export function ReleaseOverview({workspace,onOpenRepository,navigationBusy}:{workspace:Workspace} & RepositoryNavigation){
   const members=useMemo(()=>{
     const seen=new Set<string>();
@@ -287,6 +307,11 @@ export function ReleaseOverview({workspace,onOpenRepository,navigationBusy}:{wor
   const schedule=useRef<(next:Membership[])=>void>(()=>{});
   const [report,setReport]=useState<FetchReport|null>(null);
   const [fetching,setFetching]=useState(false);
+  useEffect(()=>{
+    if(fetching||!report||report.failures.length||report.skipped)return;
+    const timeout=window.setTimeout(()=>setReport(null),5000);
+    return ()=>window.clearTimeout(timeout);
+  },[fetching,report]);
   const fetchToken=useRef<symbol|null>(null);
   const afterFetch=useRef<(repo:string,reference:string,oid:string|null)=>Promise<void>>(async()=>{});
   useEffect(()=>()=>{fetchToken.current=null;},[]);
@@ -388,16 +413,19 @@ export function ReleaseOverview({workspace,onOpenRepository,navigationBusy}:{wor
     <button disabled={fetching||navigationBusy||!members.length} onClick={()=>void startFetch()}><Icon name="pull" size={15}/>{t('Fetch workspace')}</button>
     <button disabled={loading||fetching} onClick={()=>refresh(v=>v+1)}><Icon name="refresh" size={15}/>{t(loading?'Checking…':'Refresh')}</button></header>
     {report&&<div className="workspace-fetch-result">
-      <div className="fetch-meter" role="progressbar" aria-label={t('Fetch workspace')} aria-valuemin={0} aria-valuemax={report.total} aria-valuenow={report.done}>
-        <span style={{width:(report.total?100*report.done/report.total:0)+'%'}}/></div>
+      {fetching&&<div className="fetch-meter" role="progressbar" aria-label={t('Fetch workspace')} aria-valuemin={0} aria-valuemax={report.total} aria-valuenow={report.done}>
+        <span style={{width:(report.total?100*report.done/report.total:0)+'%'}}/></div>}
       <span role="status"><strong>{t(fetching?'Fetching…':'Fetch complete')}</strong> · {t('Processed {0} of {1} repositories',[report.done,report.total])} · {t('Fetched {0}',[report.done-report.skipped-report.failures.length])}
         {report.skipped>0&&<> · {t('Skipped {0} without remotes',[report.skipped])}</>}</span>
+      {!fetching&&<button onClick={()=>setReport(null)}>{t('Dismiss fetch summary')}</button>}
+      {fetching&&report.running.length>0&&<RunningFetches items={report.running}/>}
       {report.failures.length>0&&<><details><summary>{t('Failed {0}',[report.failures.length])}</summary>
         <ul>{report.failures.map(({member,reason})=><li key={member.id}>{member.name} · {t(reason)}</li>)}</ul></details>
         <button disabled={fetching||navigationBusy} onClick={()=>void startFetch(true)}>{t('Retry failed')}</button></>}
     </div>}
     {daily?<ReleaseCalendar labels={labels} production={production} members={matches} workspace={workspace} environments={environments} configs={configs} states={states}/>:<div className="release-layout"><div className="release-list" style={{'--env-count':environments.length} as React.CSSProperties}><div className="release-head"><span>{t('Repository')}</span>{environments.map(id=><span key={id}>{labels.get(id)}</span>)}</div>
       {rows.map(m=>{const config=configs[m.repositoryId],info=states[m.id];
+        const times=configUpdateTimes(config,environments);
         return <button key={m.id} className="release-row" aria-pressed={selected?.id===m.id} onClick={()=>setFocus(m.id)}>
           <b>{m.name}</b>{environments.map(name=>{
             const id=name.toLowerCase(),image=config?.images?.overlays[id]?.image;
@@ -405,7 +433,7 @@ export function ReleaseOverview({workspace,onOpenRepository,navigationBusy}:{wor
             const prod=id===production?info?.production:null;
             const manual=environmentConfirmation(confirmationScope(workspace.id,m.repositoryId,id),id,info);
             return <span key={id}>
-              {image?<><b>{imageVersion(image)}</b><ConfigDate value={config?.images?.overlays[id]?.configUpdatedAt}/></>:failed?<small>{t('Image unavailable')}</small>:null}
+              {image?<><b>{imageVersion(image)}</b><ConfigDate times={times} value={config?.images?.overlays[id]?.configUpdatedAt}/></>:failed?<small>{t('Image unavailable')}</small>:null}
               {prod&&<small>GitLab · {prod.tag||prod.sha.slice(0,12)}</small>}
               {manual&&<small>{t('Manual confirmation')} · {manual.version}</small>}
               {!prod&&!manual&&!image&&!failed&&t(info?'No release evidence':'Checking…')}

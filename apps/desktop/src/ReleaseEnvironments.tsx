@@ -1,3 +1,5 @@
+import {BranchField} from './BranchField';
+import {useBranchChoices} from './useBranchChoices';
 import {useState} from 'react';
 import {t} from './i18n';
 import {releaseProfile,saveProfile,validProfile,type ReleaseEnvironment} from './release-profile';
@@ -6,6 +8,7 @@ import type {Workspace} from './contracts';
 export function ReleaseEnvironments({workspace}:{workspace:Workspace}){
   const [draft,setDraft]=useState(()=>releaseProfile(workspace.id));
   const [message,setMessage]=useState('');
+  const branches=useBranchChoices(draft.images?workspace.memberships.filter(m=>!draft.deployId||m.repositoryId===draft.deployId).map(m=>m.id):[],true);
   const rows=draft.environments;
   function update(rows:ReleaseEnvironment[]){
     setMessage('');
@@ -34,7 +37,7 @@ export function ReleaseEnvironments({workspace}:{workspace:Workspace}){
     {draft.images&&<>
       <label>{t('Deploy repository')}<select value={draft.deployId} onChange={e=>setDraft({...draft,deployId:e.target.value})}>
         <option value="">{t('Each application repository')}</option>{workspace.memberships.map(m=><option key={m.id} value={m.repositoryId}>{m.name}</option>)}</select></label>
-      <label>{t('Deploy branch')}<input value={draft.reference} placeholder="refs/remotes/origin/main" onChange={e=>setDraft({...draft,reference:e.target.value.trim()})}/></label>
+      <BranchField key={draft.deployId} label={t('Deploy branch')} value={draft.reference} choices={branches} onChange={reference=>setDraft({...draft,reference})}/>
       {rows.map(r=><label key={r.id}>{t('{0} overlay',[r.name])}<input value={r.overlay} placeholder={'overlays/'+r.name.toLowerCase()} onChange={e=>update(rows.map(row=>row.id===r.id?{...row,overlay:e.target.value.trim()}:row))}/></label>)}
       <small>{t('The container defaults to the application repository name. Override it in Releases for individual repositories.')}</small>
     </>}
