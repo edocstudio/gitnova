@@ -4,6 +4,12 @@ Updated: 2026-11-30 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
 first. This checkpoint supplements the latest user request and live Git/process
 state. Communicate with this user in Thai.
 
+## Release config update times and completed fetches
+
+Version 1.20.0 on `feat/release-config-recency`, based on 2a4916b. The Releases table and inspector compare visible environments by config update time within each repository. The two most recent distinct timestamps have localized labels and theme colors. Ties share a rank. The progress meter disappears when fetch finishes. Successful summaries clear after five seconds. Skips and failures remain available until dismissal or retry.
+
+All 113 frontend unit tests and two real-Git browser scenarios passed, including tied timestamps, retry and timed dismissal. Installed the macOS Desktop build and verified the signature, binary, embedded assets and native WebView smoke.
+
 ## Concurrent workspace fetch
 
 Version 1.19.0 on `perf/concurrent-workspace-fetch`. Releases schedules up to three distinct deployment repositories concurrently and shares each repository/remote result across mapped rows. Periodic and workspace fetches queue by repository identity across linked worktrees. Active targets display their elapsed time. Three native fetch slots keep network waits out of the interactive command pool.

@@ -3139,6 +3139,10 @@ test('Kustomize release images render the selected deploy commit and container',
   await expect(row.locator(':scope > span').nth(0)).toContainText('sha256');
   await expect(row.locator(':scope > span').nth(1)).toContainText('uat-7');
   await expect(row.locator('time')).toHaveCount(4);
+  await expect(row.locator('.config-date-latest')).toHaveCount(2);
+  await expect(row.locator('.config-date-second')).toHaveCount(2);
+  await expect(row.locator(':scope > span').nth(1)).toContainText('Latest config update');
+  await expect(page.locator('.release-detail .config-date-latest')).toHaveCount(2);
   expect(Date.parse((await row.locator('time').nth(0).getAttribute('datetime'))!)).toBe(Date.parse(baseDate));
   expect(Date.parse((await row.locator('time').nth(1).getAttribute('datetime'))!)).toBe(Date.parse(uatDate));
   await expect(page.locator('.release-detail time')).toHaveCount(4);
@@ -3271,7 +3275,7 @@ test('Fetch workspace spans filtered pages, shares mapped remotes and retries fa
   const retry=view.getByRole('button',{name:'Retry failed'});
   await expect(retry).toBeEnabled();
   await expect(view).toContainText('Processed 12 of 12 repositories');
-  await expect(view.getByRole('progressbar')).toHaveAttribute('aria-valuenow','12');
+  await expect(view.getByRole('progressbar')).toHaveCount(0);
   const calls=()=>page.evaluate(()=>JSON.parse(sessionStorage.getItem('workspace-fetch-calls')??'[]'));
   const initial=await calls();
   expect(initial.filter(([id]:string[])=>id===deploy.id)).toEqual([[deploy.id,'deploy']]);
@@ -3282,7 +3286,9 @@ test('Fetch workspace spans filtered pages, shares mapped remotes and retries fa
   await retry.click();
   await expect(view).toContainText('Processed 1 of 1 repositories');
   await expect(retry).toHaveCount(0);
+  await expect(view.getByRole('button',{name:'Dismiss fetch summary'})).toBeVisible();
   expect((await calls()).slice(initial.length)).toEqual([[byName('project-3').id,'origin']]);
   await expect(search).toHaveValue('project-2');
   await expect(view.locator('.release-detail h2')).toContainText('project-2');
+  await expect(view.locator('.workspace-fetch-result')).toHaveCount(0,{timeout:8000});
 });

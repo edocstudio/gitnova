@@ -1,4 +1,7 @@
 {
+  "Dismiss fetch summary": "ปิดสรุปผลการ fetch",
+  "Latest config update": "แก้ config ล่าสุด",
+  "Second latest config update": "แก้ config ล่าสุดอันดับสอง",
   "Could not save release settings.": "บันทึกการตั้งค่า Releases ไม่สำเร็จ",
   "Environment {0}": "สภาพแวดล้อม {0}",
   "Move {0} up": "เลื่อน {0} ขึ้น",
