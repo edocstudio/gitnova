@@ -4,6 +4,12 @@ Updated: 2026-11-30 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
 first. This checkpoint supplements the latest user request and live Git/process
 state. Communicate with this user in Thai.
 
+## Find in the working file editor
+
+Version 1.21.0 on `feat/find-in-working-file`, based on d686228. Edit file has local case-sensitive literal search over the full draft. Cmd/Ctrl+F opens search, Enter and Shift+Enter navigate with wraparound, and Escape focuses the working textarea at the match. Search highlights the visible portion of a match in the syntax mirror. A single long line spanning section boundaries opens at the section containing the start of the match.
+
+All 113 frontend tests and five real-Git editor browser scenarios passed, covering a large UTF-8 draft, Thai search, navigation and the existing LF/CRLF diff jump. Built and installed the macOS Desktop bundle, verified its version, signature, binary and native WebView smoke.
+
 ## Release config update times and completed fetches
 
 Version 1.20.0 on `feat/release-config-recency`, based on 2a4916b. The Releases table and inspector compare visible environments by config update time within each repository. The two most recent distinct timestamps have localized labels and theme colors. Ties share a rank. The progress meter disappears when fetch finishes. Successful summaries clear after five seconds. Skips and failures remain available until dismissal or retry.

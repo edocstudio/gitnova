@@ -2460,6 +2460,18 @@ test('edit file opens and saves UTF-8 working text larger than 512 KiB', async (
   const editor=page.getByRole('region',{name:'Edit current working file',exact:true});const text=editor.getByRole('textbox',{name:'Edit current file content',exact:true});
   const first=await text.inputValue();expect(original.startsWith(first)).toBe(true);expect(first.length).toBeLessThanOrEqual(32768);await text.fill('# edited\n'+first);
   await editor.getByRole('button',{name:'Next section',exact:true}).click();const second=await text.inputValue();await text.fill('# second edit\n'+second);await editor.getByRole('button',{name:'Previous section',exact:true}).click();await expect(text).toHaveValue('# edited\n'+first);const changed='# edited\n'+first+'# second edit\n'+original.slice(first.length);
+  await text.focus();await text.press('Control+f');
+  const find=editor.getByRole('searchbox',{name:'Find in file'});
+  await find.fill('# second edit');
+  await expect(editor.locator('.syntax-mirror mark').first()).toBeInViewport();
+  await expect(text).toHaveValue('# second edit\n'+second);
+  await find.press('Escape');await expect(text).toBeFocused();
+  await editor.getByRole('button',{name:'Find in file'}).click();
+  await find.fill('no such setting');await expect(editor.getByText('No matches',{exact:true})).toBeVisible();
+  await find.fill('ภาษาไทย');await find.press('Shift+Enter');
+  await expect(text).not.toHaveValue('# edited\n'+first);
+  await find.press('Enter');await expect(text).toHaveValue('# edited\n'+first);
+  await editor.getByRole('button',{name:'Close search'}).click();
   await editor.getByRole('button',{name:'Save working file',exact:true}).click();await expect(editor).toHaveCount(0);
   expect(readFileSync(join(repo,'settings.yaml'),'utf8')).toBe(changed);expect(git(repo,['rev-parse','HEAD'])).toBe(head);expect(git(repo,['write-tree'])).toBe(index);
 });
