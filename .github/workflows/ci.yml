@@ -313,3 +313,30 @@ jobs:
             target/alpha-evidence/*.json
             docs/licenses/dependency-inventory.json
             docs/licenses/third-party-license-evidence.txt
+
+  publish-release:
+    name: Publish stable GitHub Release
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted && !inputs.release_profile
+    needs: [core, desktop, desktop-platform]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Publish checked version with generated release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 0
+          commit=$(gh api "repos/$GH_REPO/commits/refs%2Ftags%2F$TAG" --jq .sha)
+          [[ "$commit" == "$GITHUB_SHA" ]]
+          version=$(gh api "repos/$GH_REPO/contents/apps/desktop/package.json?ref=$commit" --jq .content | base64 -d | jq -er .version)
+          [[ "$TAG" == "v$version" ]]
+          if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft); then
+            [[ "$draft" == false ]] || { echo "An existing draft needs review."; exit 1; }
+            exit 0
+          fi
+          gh api --method POST "repos/$GH_REPO/releases" -f tag_name="$TAG" -f name="GitNova $TAG" -F generate_release_notes=true -f make_latest=legacy
