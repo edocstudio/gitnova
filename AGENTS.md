@@ -40,6 +40,8 @@ Run only one build/test runner at a time. Cargo compilation defaults to two jobs
 
 # Persistent settings
 
+When correcting a UI pattern, check every workflow that serves the same purpose. Existing branches should be selectable from a visible dropdown. Preserve manual entry where a new or unfetched name is valid.
+
 User direction, 2026-11-17: after completing requested code changes, commit the task changes on a descriptive branch and report the branch name, commit SHA, commit message/comment and verification result. Preserve unrelated existing edits outside the task commit.
 
 User direction, 2026-11-19: every task that changes GitNova code must advance
