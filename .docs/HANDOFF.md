@@ -4,6 +4,10 @@ Updated: 2026-11-30 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
 first. This checkpoint supplements the latest user request and live Git/process
 state. Communicate with this user in Thai.
 
+## GitHub release publication
+
+The tag checks workflow publishes release notes for stable vX.Y.Z tags after the three required jobs pass and the tag matches the checked desktop version. Existing published releases are preserved. Installer assembly and draft review remain separate. Existing tags keep their original workflow.
+
 ## Find in the working file editor
 
 Version 1.21.0 on `feat/find-in-working-file`, based on d686228. Edit file has local case-sensitive literal search over the full draft. Cmd/Ctrl+F opens search, Enter and Shift+Enter navigate with wraparound, and Escape focuses the working textarea at the match. Search highlights the visible portion of a match in the syntax mirror. A single long line spanning section boundaries opens at the section containing the start of the match.
