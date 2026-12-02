@@ -3357,10 +3357,22 @@ test('copy repository link uses the clicked workspace entry', async ({page,conte
   await connectRealCore(page,fixture.state);
   await page.goto('/');
   await page.locator('.repo-picker').click();
+  async function expectAlignedActions() {
+    for (const row of await page.locator('.repo-option').all()) {
+      const centers = await row.locator('button.icon-button').evaluateAll(buttons => buttons.map(button => {
+        const bounds = button.getBoundingClientRect();
+        return bounds.top + bounds.height / 2;
+      }));
+      expect(centers).toHaveLength(3);
+      expect(Math.max(...centers) - Math.min(...centers)).toBeLessThanOrEqual(1);
+    }
+  }
+  await expectAlignedActions();
   await page.getByRole('button',{name:'Copy repository link for project-0'}).click();
   await expect(page.getByText('Link copied',{exact:true})).toBeVisible();
   expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe('https://gitlab.com/team/sub/project');
   await expect(page.locator('.repo-picker')).toContainText('project-1');
   await page.getByRole('button',{name:'Copy repository link for project-1'}).click();
   await expect(page.getByText('Add a remote to copy the repository link.')).toBeVisible();
+  await expectAlignedActions();
 });

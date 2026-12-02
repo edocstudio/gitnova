@@ -4,6 +4,10 @@ Updated: 2026-12-02 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
 first. This checkpoint supplements the latest user request and live Git/process
 state. Communicate with this user in Thai.
 
+## Workspace repository actions
+
+Version 1.24.1 aligns the copy, pin and manage controls in each repository row. Copy feedback and the manual URL field have their own full-width rows. The repository-link browser test checks alignment before copying and after success and error feedback.
+
 ## Repository links
 
 Version 1.24.0 on feat/copy-repository-link adds on-demand GitHub and GitLab web links in the workspace picker and Releases inspector. Repository and commit link Playwright checks passed. The installed Desktop bundle passed signature and embedded UI verification.

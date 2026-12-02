@@ -38,7 +38,11 @@ kbd { font-size: 10px; color: var(--ink-9ca6b1, #9ca6b1); border: 1px solid var(
 .field-label > span { font-weight: 400; color: var(--ink-7f8c9a, #7f8c9a); font-size: 10px; }
 .picker-menu select { width: 100%; padding: 9px 10px; }
 .repo-list { padding: 18px 0; margin-bottom: 19px; border-bottom: 1px solid var(--line); }
-.repo-option { display: flex; border-radius: 6px; margin-bottom: 3px; }
+.repo-option { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, auto); align-items: center; border-radius: 6px; margin-bottom: 3px; }
+.repo-option > .repository-link { display: contents; }
+.repo-option-main, .repo-option .repository-link > button, .repo-option > .pin, .repo-option > .repo-manage { grid-row: 1; }
+.repo-option .repository-link > [role="status"], .repo-option .repository-link > input { grid-column: 1 / -1; margin: 0 8px 6px; min-width: 0; overflow-wrap: anywhere; }
+.repo-option .repository-link > [role="status"]:empty { margin: 0; }
 .repo-option.active { background: var(--surface-2b3949, #2b3949); }
 .repo-manage { align-self: center; font-size: 20px; }
 .repo-entry-editor { margin-top: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 6px; }
