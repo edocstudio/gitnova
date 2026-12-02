@@ -118,6 +118,7 @@ export const api = {
   applyMergeAction: (membershipId: string, action: MergeAction, token: string) => call<OperationReceipt>('apply_merge_action', { membershipId, action, token }),
   previewRefOperation: (membershipId: string, action: RefOperation) => call<RefOperationPreview>('preview_ref_operation', { membershipId, action }),
   applyRefOperation: (membershipId: string, action: RefOperation, token: string) => call<OperationReceipt>('apply_ref_operation', { membershipId, action, token }),
+  repositoryLink: (membershipId:string, profiles:HostProfile[])=>call<string>('repository_link',{membershipId,profiles}),
   commitLink: (membershipId:string,selection:HostingSelection)=>call<string>('commit_link',{membershipId,selection}),
   openCiUrl: (url:string)=>call<void>('open_ci_url',{url}),
   connectJenkins: (membershipId:string,selection:JenkinsSelection)=>call<string>('connect_jenkins',{membershipId,selection,prompt:{message:t('Enter a Jenkins API token. It stays in macOS Keychain, separate from GitLab.'),confirm:t('Connect'),cancel:t('Cancel')}}),

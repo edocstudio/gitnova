@@ -1,3 +1,4 @@
+import { RepositoryLink } from './RepositoryLink';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {api,errorMessage} from './api';
 import {readConfirmation,readRelease,type Confirmation,type ReleaseEvidence} from './release-evidence';
@@ -61,6 +62,7 @@ function ReleaseDetails({member,info,config,onConfirmed,environments,workspace,l
 
   const times=configUpdateTimes(config,environments);
   return <aside className="release-detail"><h2><Icon name="folder" size={18}/>{member.name}</h2>
+    <RepositoryLink key={member.id} id={member.id} name={member.name} disabled={navigationBusy}/>
     <button disabled={navigationBusy} onClick={()=>onOpenRepository(member.id)}>{t('Open repository in History')}</button>
     <button aria-expanded={editing} onClick={()=>setEditing(v=>!v)}>{t('Configure release images')}</button>
     {editing&&<MappingForm app={member} workspace={workspace} labels={labels} environments={environments} onDone={()=>setEditing(false)}/>}

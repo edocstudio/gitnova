@@ -1,5 +1,7 @@
 # Workflow clarity across GitNova
 
+Copy the repository web link beside its workspace entry or from the selected Releases inspector. Both use the repository’s origin (or its sole remote) on demand so sharing another project does not switch the active checkout.
+
 ## Kustomize image versions
 
 Use the existing repository Settings and workspace Releases views. Configure a deploy

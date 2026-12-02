@@ -1,3 +1,4 @@
+import { RepositoryLink } from './RepositoryLink';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, errorMessage } from './api';
 import type { Catalog, RepoStatus, Workspace } from './contracts';
@@ -87,6 +88,7 @@ export function RepositoryList({ catalog, workspace, selectedStatus, blocked, on
       const status = entry.id === workspace.selectedId && selectedStatus ? selectedStatus : statuses[entry.id];
       return <div className={`repo-option ${entry.id === workspace.selectedId ? 'active' : ''}`} key={entry.id} onContextMenu={event=>{event.preventDefault();openEditor(entry);}}>
         <button className="repo-option-main" title={entry.path} disabled={blocked} onClick={() => onSelect(entry.id)}><Icon name="folder"/><span><strong>{entry.name}</strong><small>{typeof status === 'string' ? t('Unavailable · {0}', [status]) : status ? `${status.bare ? t('bare') : status.branch ?? t('detached HEAD')}${status.dirty ? t(' · {0} changes', [status.changedEntries]) : t(' · clean')}` : t('Reading status…')}</small><small className="repo-option-path">{entry.path}</small></span>{entry.id === workspace.selectedId && <Icon name="check" size={14}/>}</button>
+        <RepositoryLink id={entry.id} name={entry.name} disabled={blocked} compact/>
         <button className={`icon-button pin ${entry.pinned ? 'pinned' : ''}`} aria-label={t(entry.pinned ? 'Unpin {0}' : 'Pin {0}', [entry.name])} aria-pressed={entry.pinned} disabled={blocked} onClick={() => { setPage(0); onPin(entry.id); }}><Icon name="star" size={15}/></button>
         <button className="icon-button repo-manage" aria-label={t('Manage repository {0}',[entry.name])} aria-expanded={editing?.id===entry.id} disabled={blocked} onClick={()=>openEditor(entry)}>⋯</button>
       </div>;

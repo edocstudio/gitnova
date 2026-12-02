@@ -3349,3 +3349,18 @@ test('project members follows the selected GitLab remote and filters the roster'
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
 });
+
+test('copy repository link uses the clicked workspace entry', async ({page,context}) => {
+  await context.grantPermissions(['clipboard-read','clipboard-write']);
+  const fixture=pickerFixture('repository-links',[],2);
+  git(fixture.paths[0],['remote','add','origin','git@gitlab.com:team/sub/project.git']);
+  await connectRealCore(page,fixture.state);
+  await page.goto('/');
+  await page.locator('.repo-picker').click();
+  await page.getByRole('button',{name:'Copy repository link for project-0'}).click();
+  await expect(page.getByText('Link copied',{exact:true})).toBeVisible();
+  expect(await page.evaluate(()=>navigator.clipboard.readText())).toBe('https://gitlab.com/team/sub/project');
+  await expect(page.locator('.repo-picker')).toContainText('project-1');
+  await page.getByRole('button',{name:'Copy repository link for project-1'}).click();
+  await expect(page.getByText('Add a remote to copy the repository link.')).toBeVisible();
+});

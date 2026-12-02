@@ -1,4 +1,10 @@
 {
+  "Copy repository link for {0}": "Copy repository link for {0}",
+  "Copy repository link": "Copy repository link",
+  "Link copied": "Link copied",
+  "Copy this repository link manually.": "Copy this repository link manually.",
+  "Configure one fetch URL on origin to copy the repository link.": "Configure one fetch URL on origin to copy the repository link.",
+  "Add a remote to copy the repository link.": "Add a remote to copy the repository link.",
   "Find in file": "Find in file",
   "Previous match": "Previous match",
   "Next match": "Next match",

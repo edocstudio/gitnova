@@ -1123,6 +1123,14 @@ async fn apply_ref_operation(
     .await
 }
 #[tauri::command]
+async fn repository_link(
+    state: State<'_>,
+    membership_id: String,
+    profiles: Vec<HostProfile>,
+) -> Result<String, AppError> {
+    run(state, move |a| a.repository_link(&membership_id, &profiles)).await
+}
+#[tauri::command]
 async fn commit_link(
     state: State<'_>,
     membership_id: String,
@@ -1659,6 +1667,7 @@ fn commands<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
         delete_remote_branch,
         preview_ref_operation,
         apply_ref_operation,
+        repository_link,
         commit_link,
         open_ci_url,
         connect_jenkins,

@@ -206,6 +206,11 @@ fn dispatch(app: &Application, request: &Value) -> Result<Value> {
                 json!(app.apply_ref_operation(&s("membershipId")?, &action, &s("token")?)?)
             }
         }
+        "repository_link" => {
+            let profiles: Vec<_> = serde_json::from_value(args["profiles"].clone())
+                .map_err(|e| AppError::new("hosting", e.to_string()))?;
+            json!(app.repository_link(&s("membershipId")?, &profiles)?)
+        }
         "commit_link" => {
             let selection = serde_json::from_value(args["selection"].clone())
                 .map_err(|e| AppError::new("hosting", e.to_string()))?;

@@ -1,4 +1,22 @@
 use super::*;
+fn matching_profiles<'a>(profiles: &'a [HostProfile], url: &str) -> Result<Vec<&'a HostProfile>> {
+    let mut matches = profiles
+        .iter()
+        .filter(|p| gitnova_hosting::matches_host(p, url).unwrap_or(false))
+        .collect::<Vec<_>>();
+    matches.sort_by_key(|p| std::cmp::Reverse(p.origin.len()));
+    if matches.len() > 1
+        && (!url.starts_with("https://")
+            || matches[0].origin.trim_end_matches('/') == matches[1].origin.trim_end_matches('/'))
+    {
+        return Err(AppError::new(
+            "hosting",
+            "More than one connection matches this remote.",
+        ));
+    }
+    Ok(matches)
+}
+
 impl Application {
     pub fn host_account(&self, profile: &HostProfile) -> Result<HostingContext> {
         let mut context = gitnova_hosting::host_context(profile)?;
@@ -38,21 +56,7 @@ impl Application {
         let mut candidates = Vec::new();
         for remote in remotes.into_iter().take(20) {
             let url = self.git.pipeline_remote(&path, &remote, oid)?;
-            let mut matches = profiles
-                .iter()
-                .filter(|p| gitnova_hosting::matches_host(p, &url).unwrap_or(false))
-                .collect::<Vec<_>>();
-            matches.sort_by_key(|p| std::cmp::Reverse(p.origin.len()));
-            if matches.len() > 1
-                && (!url.starts_with("https://")
-                    || matches[0].origin.trim_end_matches('/')
-                        == matches[1].origin.trim_end_matches('/'))
-            {
-                return Err(AppError::new(
-                    "hosting",
-                    "More than one connection matches this remote.",
-                ));
-            }
+            let matches = matching_profiles(profiles, &url)?;
             if let Some(p) = matches.first() {
                 let context = gitnova_hosting::resolve(
                     &HostingSelection {
@@ -79,6 +83,42 @@ impl Application {
         }
         Ok(candidates.pop())
     }
+    pub fn repository_link(&self, id: &str, profiles: &[HostProfile]) -> Result<String> {
+        if profiles.len() > 20 {
+            return Err(AppError::new(
+                "hosting",
+                "At most 20 host connections are supported.",
+            ));
+        }
+        let url = self
+            .git
+            .identity_remote_url(&self.path(id)?)
+            .map_err(|e| {
+                if e.code == "commit_identity" {
+                    AppError::new(
+                        "hosting",
+                        "Configure one fetch URL on origin to copy the repository link.",
+                    )
+                } else {
+                    e
+                }
+            })?
+            .ok_or_else(|| AppError::new("hosting", "Add a remote to copy the repository link."))?;
+        let matches = matching_profiles(profiles, &url)?;
+        let profile = matches.first();
+        let selection = HostingSelection {
+            remote: String::new(),
+            branch: String::new(),
+            remote_branch: None,
+            oid: String::new(),
+            provider: profile.map(|p| p.provider.clone()),
+            origin: profile.map(|p| p.origin.clone()),
+        };
+        Ok(gitnova_hosting::repository_url(&gitnova_hosting::resolve(
+            &selection, &url,
+        )?))
+    }
+
     pub fn commit_link(&self, membership_id: &str, selection: &HostingSelection) -> Result<String> {
         let url = self.git.pipeline_remote(
             &self.path(membership_id)?,

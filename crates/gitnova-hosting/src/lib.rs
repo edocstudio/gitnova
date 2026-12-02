@@ -208,23 +208,27 @@ pub fn resolve(selection: &HostingSelection, remote_url: &str) -> Result<Hosting
         account: None,
     })
 }
-/// A shareable full-revision URL, built locally without credentials or a network request.
-pub fn commit_url(context: &HostingContext, oid: &str) -> Result<String> {
-    if !valid_oid(oid) {
-        return Err(err("Choose a full commit SHA."));
-    }
+pub fn repository_url(context: &HostingContext) -> String {
     let project = context
         .project
         .split('/')
         .map(encode)
         .collect::<Vec<_>>()
         .join("/");
+    format!("{}/{}", context.origin, project)
+}
+
+/// A shareable full-revision URL, built locally without credentials or a network request.
+pub fn commit_url(context: &HostingContext, oid: &str) -> Result<String> {
+    if !valid_oid(oid) {
+        return Err(err("Choose a full commit SHA."));
+    }
     let route = match context.provider.as_str() {
         "gitlab" => "-/commit",
         "github" => "commit",
         _ => return Err(err("Choose GitHub or GitLab.")),
     };
-    Ok(format!("{}/{}/{}/{}", context.origin, project, route, oid))
+    Ok(format!("{}/{}/{}", repository_url(context), route, oid))
 }
 
 fn validate_project(project: &str, provider: &str) -> Result<()> {

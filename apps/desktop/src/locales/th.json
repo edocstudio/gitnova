@@ -1,4 +1,10 @@
 {
+  "Copy repository link for {0}": "คัดลอกลิงก์ของ {0}",
+  "Copy repository link": "คัดลอกลิงก์โปรเจกต์",
+  "Link copied": "คัดลอกลิงก์แล้ว",
+  "Copy this repository link manually.": "เลือกและคัดลอกลิงก์โปรเจกต์ด้านล่าง",
+  "Configure one fetch URL on origin to copy the repository link.": "ตั้งค่า fetch URL หนึ่งรายการบน origin เพื่อคัดลอกลิงก์โปรเจกต์",
+  "Add a remote to copy the repository link.": "เพิ่ม remote เพื่อคัดลอกลิงก์โปรเจกต์",
   "Find in file": "ค้นหาในไฟล์",
   "Previous match": "ผลลัพธ์ก่อนหน้า",
   "Next match": "ผลลัพธ์ถัดไป",

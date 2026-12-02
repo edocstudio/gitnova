@@ -4,6 +4,10 @@ Updated: 2026-12-02 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
 first. This checkpoint supplements the latest user request and live Git/process
 state. Communicate with this user in Thai.
 
+## Repository links
+
+Version 1.24.0 on feat/copy-repository-link adds on-demand GitHub and GitLab web links in the workspace picker and Releases inspector. Repository and commit link Playwright checks passed. The installed Desktop bundle passed signature and embedded UI verification.
+
 ## Provider member invitations
 
 Version 1.23.0 extends Project members to GitHub collaborators and adds reviewed invitations on both hosts. GitHub uses a username and GitLab uses an email. A personal GitHub repository requires Write. Provider authorization and repository identity are checked on the native path. Tests use local fixtures and simulated providers.
