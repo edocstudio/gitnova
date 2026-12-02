@@ -325,7 +325,7 @@ impl<'a> HostingClient<'a> {
         query: &[(&str, String)],
         body: Option<Value>,
     ) -> Result<(Option<Value>, Option<bool>)> {
-        let posting = method == Method::POST;
+        let posting = method != Method::GET;
         let mut req = self
             .client
             .request(method, format!("{}{path}", self.base))
@@ -356,11 +356,24 @@ impl<'a> HostingClient<'a> {
         if status.as_u16() == 404 && !posting {
             return Ok((None, None));
         }
+        if status.as_u16() == 204 {
+            return Ok((Some(Value::Null), None));
+        }
         let has_next = response
             .headers()
             .get("x-next-page")
             .and_then(|h| h.to_str().ok())
-            .map(|p| !p.is_empty());
+            .map(|p| !p.is_empty())
+            .or_else(|| {
+                (self.context.provider == "github").then(|| {
+                    response
+                        .headers()
+                        .get_all("link")
+                        .iter()
+                        .filter_map(|h| h.to_str().ok())
+                        .any(|s| s.contains("rel=\"next\""))
+                })
+            });
         let mut bytes = vec![];
         response.take(2*1024*1024+1).read_to_end(&mut bytes).map_err(|_|AppError::new(if posting{"operation_unknown"}else{"hosting_network"},"Provider response could not be read. Inspect existing requests before retrying."))?;
         if bytes.len() > 2 * 1024 * 1024 {
@@ -405,12 +418,40 @@ impl<'a> HostingClient<'a> {
             })
     }
     pub fn project_members(&self, direct: bool, query: &str, page: u32) -> Result<Value> {
-        if self.context.provider != "gitlab"
-            || page == 0
-            || query.len() > 512
-            || query.chars().any(char::is_control)
-        {
+        if page == 0 || query.len() > 512 || query.chars().any(char::is_control) {
             return Err(err("Invalid GitLab member query."));
+        }
+        if self.context.provider == "github" {
+            let project = &self.context.project;
+            let path = format!(
+                "/repos/{}/collaborators",
+                project.split('/').map(encode).collect::<Vec<_>>().join("/")
+            );
+            let affiliation = if direct { "direct" } else { "all" };
+            let (body, next) = self.call_with_pagination(
+                Method::GET,
+                &path,
+                &[
+                    ("page", page.to_string()),
+                    ("per_page", "10".into()),
+                    ("affiliation", affiliation.into()),
+                ],
+                None,
+            )?;
+            #[derive(Deserialize)]
+            struct Collaborator {
+                id: u64,
+                login: String,
+                role_name: String,
+            }
+            let rows: Vec<Collaborator> = serde_json::from_value(
+                body.ok_or_else(|| err("Collaborators are unavailable for this account."))?,
+            )
+            .map_err(|_| err("Invalid collaborator response."))?;
+            let members:Vec<_>=rows.into_iter().map(|row|json!({"id":row.id,"username":row.login,"name":row.login,"role":row.role_name})).collect();
+            return Ok(
+                json!({"project":project,"members":members,"hasNext":next.unwrap_or(false)}),
+            );
         }
         #[derive(Deserialize, Serialize)]
         struct Member {
@@ -438,6 +479,71 @@ impl<'a> HostingClient<'a> {
         Ok(
             json!({"project": project, "members": members, "hasNext": next.unwrap_or(members.len() == 10)}),
         )
+    }
+    pub fn invite_member(&self, recipient: &str, role: &str) -> Result<String> {
+        if recipient.is_empty()
+            || recipient.len() > 254
+            || recipient
+                .chars()
+                .any(|c| c.is_control() || c.is_whitespace())
+        {
+            return Err(err("Invalid invitation recipient."));
+        }
+        let project = &self.context.project;
+        match self.context.provider.as_str() {
+            "github" => {
+                if !recipient
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+                    || !matches!(role, "pull" | "triage" | "push" | "maintain" | "admin")
+                {
+                    return Err(err("Invalid GitHub username or role."));
+                }
+                let path = format!(
+                    "/repos/{}/collaborators/{}",
+                    project.split('/').map(encode).collect::<Vec<_>>().join("/"),
+                    encode(recipient)
+                );
+                if self.call(Method::GET, &path, &[], None)?.is_some() {
+                    return Err(err("This account already has repository access."));
+                }
+                let repo = path.rsplit_once("/collaborators/").unwrap().0;
+                let metadata = self.call(Method::GET, repo, &[], None)?.unwrap_or_default();
+                let permission =
+                    match metadata["owner"]["type"].as_str() {
+                        Some("Organization") => Some(json!({"permission":role})),
+                        Some("User") if role == "push" => None,
+                        Some("User") => return Err(err(
+                            "Personal repositories grant Write access. Select Write to continue.",
+                        )),
+                        _ => return Err(err("Could not verify the repository owner type.")),
+                    };
+                let response = self.call(Method::PUT, &path, &[], permission)?;
+                Ok(if response.is_some_and(|v| v["id"].as_u64().is_some()) {
+                    "Invitation sent."
+                } else {
+                    "GitHub accepted the access request. Check repository access for its status."
+                }
+                .into())
+            }
+            "gitlab" => {
+                if recipient.matches('@').count() != 1
+                    || recipient.starts_with('@')
+                    || recipient.ends_with('@')
+                    || recipient.contains([',', ';', '<', '>'])
+                    || !matches!(role, "10" | "20" | "30" | "40")
+                {
+                    return Err(err("Invalid GitLab email or role."));
+                }
+                let path = format!("/projects/{}/invitations", encode(project));
+                let response=self.call(Method::POST,&path,&[],Some(json!({"email":recipient,"access_level":role.parse::<u32>().unwrap_or_default()})))?;
+                if response.as_ref().and_then(|v| v["status"].as_str()) != Some("success") {
+                    return Err(err("GitLab did not confirm the invitation. Check project members before retrying."));
+                }
+                Ok("GitLab accepted the invitation request.".into())
+            }
+            _ => Err(err("Unsupported hosting provider.")),
+        }
     }
     /// Lightweight exact-SHA graph evidence: GitLab last_pipeline when complete,
     /// otherwise its commit status. One request; no jobs, artifacts or logs.
@@ -1666,6 +1772,74 @@ mod tests {
             }
             task.join().unwrap();
         }
+    }
+    #[test]
+    fn member_invitations_follow_provider_contracts() {
+        let cred = Credential {
+            token: "mock-secret".into(),
+            login: "maintainer".into(),
+        };
+        let github = resolve(&selection("github"), "git@github.com:team/project.git").unwrap();
+        let gitlab = resolve(&selection("gitlab"), "git@gitlab.com:team/project.git").unwrap();
+        let (base, bodies, task) = server(vec![
+            (
+                "GET",
+                "/repos/team/project/collaborators?page=1&per_page=10&affiliation=direct",
+                200,
+                json!([{"id":4,"login":"alice","role_name":"maintain"}]),
+            ),
+            (
+                "GET",
+                "/repos/team/project/collaborators/alice",
+                204,
+                Value::Null,
+            ),
+            (
+                "GET",
+                "/repos/team/project/collaborators/bob",
+                404,
+                json!({}),
+            ),
+            (
+                "GET",
+                "/repos/team/project",
+                200,
+                json!({"owner":{"type":"Organization"}}),
+            ),
+            (
+                "PUT",
+                "/repos/team/project/collaborators/bob",
+                201,
+                json!({"id":1}),
+            ),
+            (
+                "POST",
+                "/projects/team%2Fproject/invitations",
+                201,
+                json!({"status":"success"}),
+            ),
+        ]);
+        let mut client = HostingClient::new(&github, &cred).unwrap();
+        client.base = base.clone();
+        assert_eq!(
+            client.project_members(true, "", 1).unwrap()["members"][0]["role"],
+            "maintain"
+        );
+        assert!(client.invite_member("alice", "pull").is_err());
+        assert_eq!(
+            client.invite_member("bob", "pull").unwrap(),
+            "Invitation sent."
+        );
+        let mut client = HostingClient::new(&gitlab, &cred).unwrap();
+        client.base = base;
+        assert!(client
+            .invite_member("foo@example.org,bar@example.org", "40")
+            .is_err());
+        client.invite_member("foo@example.org", "20").unwrap();
+        task.join().unwrap();
+        let sent = bodies.lock().unwrap();
+        assert!(sent.contains(&json!({"permission":"pull"})));
+        assert!(sent.contains(&json!({"email":"foo@example.org","access_level":20})));
     }
     #[test]
     fn gitlab_project_members_scope_search_and_private_fields() {

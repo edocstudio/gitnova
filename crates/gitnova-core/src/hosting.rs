@@ -419,12 +419,28 @@ impl Application {
         page: u32,
     ) -> Result<serde_json::Value> {
         let context = self.pipeline_scope(id, selection, true)?;
-        if context.provider != "gitlab" {
-            return Err(AppError::new("hosting", "Choose a GitLab project."));
-        }
+
         let credential = gitnova_hosting::credential(&context)?;
         gitnova_hosting::HostingClient::new(&context, &credential)?
             .project_members(direct, query, page)
+    }
+    pub fn invite_member(
+        &self,
+        id: &str,
+        selection: &HostingSelection,
+        project: &str,
+        recipient: &str,
+        role: &str,
+    ) -> Result<String> {
+        let context = self.pipeline_scope(id, selection, true)?;
+        if context.project != project {
+            return Err(AppError::new(
+                "hosting",
+                "The repository changed. Review the invitation again.",
+            ));
+        }
+        let credential = gitnova_hosting::credential(&context)?;
+        gitnova_hosting::HostingClient::new(&context, &credential)?.invite_member(recipient, role)
     }
     pub fn branch_requests(
         &self,

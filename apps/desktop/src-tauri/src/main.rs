@@ -1264,6 +1264,20 @@ async fn disconnect_host(state: State<'_>, profile: HostProfile) -> Result<(), A
     run(state, move |a| a.disconnect_host(&profile)).await
 }
 #[tauri::command]
+async fn invite_member(
+    state: State<'_>,
+    membership_id: String,
+    selection: HostingSelection,
+    project: String,
+    recipient: String,
+    role: String,
+) -> Result<String, AppError> {
+    run(state, move |app| {
+        app.invite_member(&membership_id, &selection, &project, &recipient, &role)
+    })
+    .await
+}
+#[tauri::command]
 async fn project_members(
     state: State<'_>,
     membership_id: String,
@@ -1661,6 +1675,7 @@ fn commands<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
         host_account,
         connect_host,
         disconnect_host,
+        invite_member,
         project_members,
         branch_requests,
         ci_connection,

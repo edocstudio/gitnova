@@ -3315,6 +3315,10 @@ test('project members follows the selected GitLab remote and filters the roster'
     const w=window as unknown as {__TAURI_INTERNALS__:{invoke:(command:string,args:any)=>Promise<unknown>}};
     const invoke=w.__TAURI_INTERNALS__.invoke;
     w.__TAURI_INTERNALS__.invoke=async(command,args)=>{
+      if(command==='invite_member'){
+        if(args.project!=='team/members-project'||args.recipient!=='new@example.org'||args.role!=='20')throw Error('Invitation scope mismatch');
+        return 'GitLab accepted the invitation request.';
+      }
       if(command!=='project_members')return invoke(command,args);
       if(args.selection.origin!=='https://git.example')throw Error('Unexpected host');
       const member={id:1,name:args.direct?'Direct member':'Group member',username:'example',access_level:30,expires_at:'2027-01-01'};
@@ -3333,6 +3337,13 @@ test('project members follows the selected GitLab remote and filters the roster'
   await dialog.getByLabel('Membership type').selectOption('direct');
   await expect(dialog.getByText('Direct member',{exact:true})).toBeVisible();
   await expect(dialog.getByText('2027-01-01')).toBeVisible();
+  await dialog.getByRole('button',{name:'Invite member'}).click();
+  await dialog.getByLabel('GitLab email').fill('new@example.org');
+  await dialog.getByLabel('Role',{exact:true}).selectOption('20');
+  await dialog.getByRole('button',{name:'Review invitation'}).click();
+  await expect(dialog.getByText('Confirm access for new@example.org as Reporter.')).toBeVisible();
+  await dialog.getByRole('button',{name:'Send invitation'}).click();
+  await expect(dialog.getByText('GitLab accepted the invitation request.')).toBeVisible();
   await dialog.getByLabel('Search members').fill('absent');
   await expect(dialog.getByText('No members found.')).toBeVisible();
   await page.keyboard.press('Escape');

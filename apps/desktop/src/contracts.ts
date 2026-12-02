@@ -108,7 +108,7 @@ export interface TagPreview {request:TagRequest;objectOid:string|null;commitOid:
 export interface ProjectMembersPage {
   project: string;
   hasNext: boolean;
-  members: {id:number; name:string; username:string; access_level:number; expires_at:string|null}[];
+  members: {id:number; name:string; username:string; role?:string; access_level:number; expires_at:string|null}[];
 }
 export interface HostingSelection {remote:string;branch:string;remoteBranch?:string|null;oid:string;provider:string|null;origin:string|null}
 export interface HostingContext {selection:HostingSelection;provider:string;origin:string;project:string;account:string|null}

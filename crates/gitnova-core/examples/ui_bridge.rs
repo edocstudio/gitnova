@@ -273,6 +273,17 @@ fn dispatch(app: &Application, request: &Value) -> Result<Value> {
             &serde_json::from_value(args["profile"].clone())
                 .map_err(|e| AppError::new("hosting", e.to_string()))?
         )?),
+        "invite_member" => {
+            let selection = serde_json::from_value(args["selection"].clone())
+                .map_err(|e| AppError::new("test", e.to_string()))?;
+            json!(app.invite_member(
+                &s("membershipId")?,
+                &selection,
+                &s("project")?,
+                &s("recipient")?,
+                &s("role")?
+            )?)
+        }
         "project_members" => {
             let selection = serde_json::from_value(args["selection"].clone())
                 .map_err(|e| AppError::new("test", e.to_string()))?;

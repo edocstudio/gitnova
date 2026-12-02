@@ -706,4 +706,6 @@ The workspace Releases header includes a monthly release calendar because a sing
 
 ### Project members
 
-Access belongs to the selected hosted repository. Open Project members from the repository picker. A focused read-only dialog gives the roster room for search and pagination while preserving the graph selection. All members shows effective access, including group grants. Direct members shows project assignments.
+Access belongs to the selected hosted repository. Open Project members from the repository picker. A focused dialog gives the roster room for search and pagination while preserving the graph selection. All members shows effective access, including group grants. Direct members shows project assignments.
+
+Use the same dialog for GitHub collaborators and GitLab members. Review the hosting origin, project, recipient and provider role before sending one invitation.

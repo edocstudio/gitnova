@@ -4,6 +4,10 @@ Updated: 2026-12-02 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
 first. This checkpoint supplements the latest user request and live Git/process
 state. Communicate with this user in Thai.
 
+## Provider member invitations
+
+Version 1.23.0 extends Project members to GitHub collaborators and adds reviewed invitations on both hosts. GitHub uses a username and GitLab uses an email. A personal GitHub repository requires Write. Provider authorization and repository identity are checked on the native path. Tests use local fixtures and simulated providers.
+
 ## GitLab project members
 
 Version 1.22.0 adds Project members in the repository picker. The read-only dialog uses the matched GitLab connection for the selected repository and supports effective or direct membership, server-side search, ten accounts per page, roles and expiry dates. Adapter and repository-picker browser tests use simulated provider responses. The private GitLab instance was not contacted.
