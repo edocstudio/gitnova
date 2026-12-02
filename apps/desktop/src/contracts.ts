@@ -105,6 +105,11 @@ export interface SubmoduleSnapshot { status: RepoStatus; submodules: Submodule[]
 export type TagRequest = {kind:'create';name:string;oid:string;annotation:string|null}|{kind:'push';name:string;oid:string;remote:string};
 export interface TagPreview {request:TagRequest;objectOid:string|null;commitOid:string;annotation:string|null;tagger:string|null;destination:string|null;remoteOid:string|null;alreadyPublished:boolean;token:string;blockedReason:string|null}
 
+export interface ProjectMembersPage {
+  project: string;
+  hasNext: boolean;
+  members: {id:number; name:string; username:string; access_level:number; expires_at:string|null}[];
+}
 export interface HostingSelection {remote:string;branch:string;remoteBranch?:string|null;oid:string;provider:string|null;origin:string|null}
 export interface HostingContext {selection:HostingSelection;provider:string;origin:string;project:string;account:string|null}
 export interface HostingRequest {selection:HostingSelection;targetProject:string;targetBranch:string;title:string;body:string;draft:boolean}

@@ -46,6 +46,7 @@ export const api = {
   remoteEndpoint:(membershipId:string,name:string)=>call<import('./contracts').RemoteEndpointSettings>('remote_endpoint',{membershipId,name}),
   previewRemoteEndpoint:(membershipId:string,request:import('./contracts').RemoteEndpointRequest,settingsToken:string)=>call<import('./contracts').RemoteEndpointPreview>('preview_remote_endpoint',{membershipId,request,settingsToken}),
   changeRemoteEndpoint:(membershipId:string,request:import('./contracts').RemoteEndpointRequest,settingsToken:string,token:string)=>call<OperationReceipt>('change_remote_endpoint',{membershipId,request,settingsToken,token}),
+  projectMembers:(membershipId:string,selection:HostingSelection,direct:boolean,query:string,page:number)=>call<import('./contracts').ProjectMembersPage>('project_members',{membershipId,selection,direct,query,page}),
   branchRequests:(membershipId:string,selection:HostingSelection)=>call<import('./contracts').BranchRequests>('branch_requests',{membershipId,selection}),
   workingFileText:(membershipId:string,path:NativePath)=>call<import('./contracts').WorkingFileText>('working_file_text',{membershipId,path}),
   saveWorkingFileText:(membershipId:string,path:NativePath,text:string,token:string)=>call<void>('save_working_file_text',{membershipId,path,text,token}),

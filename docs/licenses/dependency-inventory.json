@@ -5,8 +5,8 @@
   "features": [
     "gitnova-desktop/custom-protocol"
   ],
-  "cargoLockSha256": "afc421c68f93badb0f146be50687f3039513c3e563ef974d486f8125f34ee78e",
-  "npmLockSha256": "b735c8d6b6647bf34ec3f144b235eb717938aec4af2b1d7c025b7ee251d8e709",
+  "cargoLockSha256": "d2bc5126573af21e2f8d9217c089e869a2e2c6354e6336186c3123efcfb0dd80",
+  "npmLockSha256": "d5feb9f96363ade1e2b550c51c839fced49e7236fb0d1917b770cb05415cf346",
   "auditComplete": false,
   "components": [
     {

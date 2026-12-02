@@ -273,6 +273,21 @@ fn dispatch(app: &Application, request: &Value) -> Result<Value> {
             &serde_json::from_value(args["profile"].clone())
                 .map_err(|e| AppError::new("hosting", e.to_string()))?
         )?),
+        "project_members" => {
+            let selection = serde_json::from_value(args["selection"].clone())
+                .map_err(|e| AppError::new("test", e.to_string()))?;
+            let page = serde_json::from_value(args["page"].clone())
+                .map_err(|e| AppError::new("test", e.to_string()))?;
+            app.project_members(
+                &s("membershipId")?,
+                &selection,
+                args["direct"]
+                    .as_bool()
+                    .ok_or_else(|| AppError::new("test", "Missing direct filter."))?,
+                &s("query")?,
+                page,
+            )?
+        }
         "branch_requests" => {
             let selection: HostingSelection = serde_json::from_value(args["selection"].clone())
                 .map_err(|e| AppError::new("test", e.to_string()))?;

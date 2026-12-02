@@ -1264,6 +1264,20 @@ async fn disconnect_host(state: State<'_>, profile: HostProfile) -> Result<(), A
     run(state, move |a| a.disconnect_host(&profile)).await
 }
 #[tauri::command]
+async fn project_members(
+    state: State<'_>,
+    membership_id: String,
+    selection: HostingSelection,
+    direct: bool,
+    query: String,
+    page: u32,
+) -> Result<serde_json::Value, AppError> {
+    run(state, move |app| {
+        app.project_members(&membership_id, &selection, direct, &query, page)
+    })
+    .await
+}
+#[tauri::command]
 async fn branch_requests(
     state: State<'_>,
     membership_id: String,
@@ -1647,6 +1661,7 @@ fn commands<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
         host_account,
         connect_host,
         disconnect_host,
+        project_members,
         branch_requests,
         ci_connection,
         jenkins_account,

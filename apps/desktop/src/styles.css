@@ -1146,3 +1146,12 @@ main { display: flex; flex: 1; min-height: 0; }
 .working-editor-find { display:flex; align-items:center; flex-wrap:wrap; gap:6px; padding:0 12px; }
 .working-editor-find input { flex:1; min-width:10em; }
 .syntax-mirror mark { background:#ffe08a; color:#201a0c; }
+
+.project-members-dialog { width: min(44rem, 94vw); max-height: 85vh; overflow: auto; }
+.project-members-dialog header, .members-controls { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+.project-members-dialog header { justify-content: space-between; padding: 1rem; }
+.project-members-dialog section { padding: 1rem; }
+.project-members-dialog table { width: 100%; border-collapse: collapse; }
+.project-members-dialog th, .project-members-dialog td { text-align: start; padding: .45rem; overflow-wrap: anywhere; }
+.project-members-dialog td small { display: block; }
+.project-members-dialog nav { margin-top: 1rem; }

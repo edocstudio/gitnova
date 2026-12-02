@@ -3304,3 +3304,37 @@ test('Fetch workspace spans filtered pages, shares mapped remotes and retries fa
   await expect(view.locator('.release-detail h2')).toContainText('project-2');
   await expect(view.locator('.workspace-fetch-result')).toHaveCount(0,{timeout:8000});
 });
+
+test('project members follows the selected GitLab remote and filters the roster',async({page})=>{
+  const repo=join(folder,'members-project');
+  git(folder,['clone',repository,repo]);
+  git(repo,['remote','set-url','origin','https://git.example/team/members-project.git']);
+  await connectRealCore(page,join(folder,'members-workspace.json'));
+  await page.addInitScript(()=>{
+    localStorage.setItem('gitnova.connections.v1',JSON.stringify([{id:'members',label:'Test GitLab',provider:'gitlab',origin:'https://git.example',enabled:true}]));
+    const w=window as unknown as {__TAURI_INTERNALS__:{invoke:(command:string,args:any)=>Promise<unknown>}};
+    const invoke=w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke=async(command,args)=>{
+      if(command!=='project_members')return invoke(command,args);
+      if(args.selection.origin!=='https://git.example')throw Error('Unexpected host');
+      const member={id:1,name:args.direct?'Direct member':'Group member',username:'example',access_level:30,expires_at:'2027-01-01'};
+      return {project:'team/members-project',members:args.query?[]:[member],hasNext:args.page===1};
+    };
+  });
+  await page.goto('/');
+  await page.getByLabel('Add an existing repository').fill(repo);
+  await page.getByRole('button',{name:'Open',exact:true}).click();
+  await page.locator('.repo-picker').click();
+  await page.getByRole('button',{name:'Project members · members-project'}).click();
+  const dialog=page.getByRole('dialog',{name:'Project members'});
+  await expect(dialog.getByText('Group member',{exact:true})).toBeVisible();
+  await dialog.getByRole('button',{name:'Next'}).click();
+  await expect(dialog.getByText('Page 2')).toBeVisible();
+  await dialog.getByLabel('Membership type').selectOption('direct');
+  await expect(dialog.getByText('Direct member',{exact:true})).toBeVisible();
+  await expect(dialog.getByText('2027-01-01')).toBeVisible();
+  await dialog.getByLabel('Search members').fill('absent');
+  await expect(dialog.getByText('No members found.')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});

@@ -315,6 +315,16 @@ impl<'a> HostingClient<'a> {
         query: &[(&str, String)],
         body: Option<Value>,
     ) -> Result<Option<Value>> {
+        self.call_with_pagination(method, path, query, body)
+            .map(|(value, _)| value)
+    }
+    fn call_with_pagination(
+        &self,
+        method: Method,
+        path: &str,
+        query: &[(&str, String)],
+        body: Option<Value>,
+    ) -> Result<(Option<Value>, Option<bool>)> {
         let posting = method == Method::POST;
         let mut req = self
             .client
@@ -344,8 +354,13 @@ impl<'a> HostingClient<'a> {
         })?;
         let status = response.status();
         if status.as_u16() == 404 && !posting {
-            return Ok(None);
+            return Ok((None, None));
         }
+        let has_next = response
+            .headers()
+            .get("x-next-page")
+            .and_then(|h| h.to_str().ok())
+            .map(|p| !p.is_empty());
         let mut bytes = vec![];
         response.take(2*1024*1024+1).read_to_end(&mut bytes).map_err(|_|AppError::new(if posting{"operation_unknown"}else{"hosting_network"},"Provider response could not be read. Inspect existing requests before retrying."))?;
         if bytes.len() > 2 * 1024 * 1024 {
@@ -376,16 +391,53 @@ impl<'a> HostingClient<'a> {
                 message,
             ));
         }
-        serde_json::from_slice(&bytes).map(Some).map_err(|_| {
-            AppError::new(
-                if posting {
-                    "operation_unknown"
-                } else {
-                    "hosting"
-                },
-                "Invalid provider response. Inspect existing requests before retrying.",
-            )
-        })
+        serde_json::from_slice(&bytes)
+            .map(|value| (Some(value), has_next))
+            .map_err(|_| {
+                AppError::new(
+                    if posting {
+                        "operation_unknown"
+                    } else {
+                        "hosting"
+                    },
+                    "Invalid provider response. Inspect existing requests before retrying.",
+                )
+            })
+    }
+    pub fn project_members(&self, direct: bool, query: &str, page: u32) -> Result<Value> {
+        if self.context.provider != "gitlab"
+            || page == 0
+            || query.len() > 512
+            || query.chars().any(char::is_control)
+        {
+            return Err(err("Invalid GitLab member query."));
+        }
+        #[derive(Deserialize, Serialize)]
+        struct Member {
+            id: u64,
+            username: String,
+            name: String,
+            access_level: u32,
+            expires_at: Option<String>,
+        }
+        let scope = if direct { "members" } else { "members/all" };
+        let project = &self.context.project;
+        let path = format!("/projects/{}/{scope}", encode(project));
+        let mut params = vec![("page", page.to_string()), ("per_page", "10".into())];
+        if !query.trim().is_empty() {
+            params.push(("query", query.trim().to_string()));
+        }
+        let (value, next) = self.call_with_pagination(Method::GET, &path, &params, None)?;
+        let members: Vec<Member> = serde_json::from_value(
+            value.ok_or_else(|| err("Project members are unavailable for this account."))?,
+        )
+        .map_err(|_| err("Invalid GitLab members response."))?;
+        if members.len() > 10 {
+            return Err(err("Invalid GitLab members page size."));
+        }
+        Ok(
+            json!({"project": project, "members": members, "hasNext": next.unwrap_or(members.len() == 10)}),
+        )
     }
     /// Lightweight exact-SHA graph evidence: GitLab last_pipeline when complete,
     /// otherwise its commit status. One request; no jobs, artifacts or logs.
@@ -1614,6 +1666,41 @@ mod tests {
             }
             task.join().unwrap();
         }
+    }
+    #[test]
+    fn gitlab_project_members_scope_search_and_private_fields() {
+        let context = resolve(&selection("gitlab"), "git@gitlab.com:team/project.git").unwrap();
+        let cred = Credential {
+            token: "mock-secret".into(),
+            login: "viewer".into(),
+        };
+        let row = json!({"id":7,"name":"Example","username":"example","access_level":40,"expires_at":null,"email":"private@example.org"});
+        let (base, _, task) = server(vec![
+            (
+                "GET",
+                "/projects/team%2Fproject/members/all?page=2&per_page=10&query=a%26b ",
+                200,
+                json!([row]),
+            ),
+            (
+                "GET",
+                "/projects/team%2Fproject/members?page=1&per_page=10 ",
+                200,
+                json!([]),
+            ),
+        ]);
+        let mut client = HostingClient::new(&context, &cred).unwrap();
+        client.base = base;
+        let page = client.project_members(false, "a&b", 2).unwrap();
+        assert_eq!(page["members"][0]["access_level"], 40);
+        assert!(page["members"][0].get("email").is_none());
+        assert_eq!(page["hasNext"], false);
+        assert_eq!(
+            client.project_members(true, "", 1).unwrap()["members"],
+            json!([])
+        );
+        assert!(client.project_members(false, "", 0).is_err());
+        task.join().unwrap();
     }
     #[test]
     fn gitlab_ci_summary_uses_server_commit_status_without_job_requests() {

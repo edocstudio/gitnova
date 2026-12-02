@@ -703,3 +703,7 @@ Releases shows ten repositories per page. Select a row and choose **Open reposit
 Fetch workspace in Releases fetches across all pages using the configured deploy source per row. Shared repository/remote pairs are fetched once. Rows without a tracking reference use origin or a sole remote. Local branch mappings continue to follow their local branch. The graph fetch controls operate on one checkout.
 
 The workspace Releases header includes a monthly release calendar because a single repository graph cannot group cross-repository observations by day. Search applies across pages. Configuration changes use overlay history dates. Deployment evidence uses completed production deployments and separately labelled manual confirmations. Each cell shows a filtered event count on a fixed heat scale. Selecting a day lists its versions and distinct repository count. Activity and environment filters apply across the workspace. The device retains the most recent 200 observed events per workspace repository. Successful image snapshots are reused on entry with matching membership, mapping and environment settings. Fetch updates affected snapshots and Refresh rereads local inputs.
+
+### Project members
+
+Access belongs to the selected hosted repository. Open Project members from the repository picker. A focused read-only dialog gives the roster room for search and pagination while preserving the graph selection. All members shows effective access, including group grants. Direct members shows project assignments.

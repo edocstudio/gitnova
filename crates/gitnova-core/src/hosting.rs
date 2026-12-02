@@ -410,6 +410,22 @@ impl Application {
 }
 
 impl Application {
+    pub fn project_members(
+        &self,
+        id: &str,
+        selection: &HostingSelection,
+        direct: bool,
+        query: &str,
+        page: u32,
+    ) -> Result<serde_json::Value> {
+        let context = self.pipeline_scope(id, selection, true)?;
+        if context.provider != "gitlab" {
+            return Err(AppError::new("hosting", "Choose a GitLab project."));
+        }
+        let credential = gitnova_hosting::credential(&context)?;
+        gitnova_hosting::HostingClient::new(&context, &credential)?
+            .project_members(direct, query, page)
+    }
     pub fn branch_requests(
         &self,
         id: &str,
