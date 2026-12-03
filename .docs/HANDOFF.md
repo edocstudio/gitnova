@@ -1,8 +1,24 @@
 # GitNova session handoff
 
-Updated: 2026-11-30 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
+Updated: 2026-12-02 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
 first. This checkpoint supplements the latest user request and live Git/process
 state. Communicate with this user in Thai.
+
+## Workspace repository actions
+
+Version 1.24.1 aligns the copy, pin and manage controls in each repository row. Copy feedback and the manual URL field have their own full-width rows. The repository-link browser test checks alignment before copying and after success and error feedback.
+
+## Repository links
+
+Version 1.24.0 on feat/copy-repository-link adds on-demand GitHub and GitLab web links in the workspace picker and Releases inspector. Repository and commit link Playwright checks passed. The installed Desktop bundle passed signature and embedded UI verification.
+
+## Provider member invitations
+
+Version 1.23.0 extends Project members to GitHub collaborators and adds reviewed invitations on both hosts. GitHub uses a username and GitLab uses an email. A personal GitHub repository requires Write. Provider authorization and repository identity are checked on the native path. Tests use local fixtures and simulated providers.
+
+## GitLab project members
+
+Version 1.22.0 adds Project members in the repository picker. The read-only dialog uses the matched GitLab connection for the selected repository and supports effective or direct membership, server-side search, ten accounts per page, roles and expiry dates. Adapter and repository-picker browser tests use simulated provider responses. The private GitLab instance was not contacted.
 
 ## GitHub release publication
 
