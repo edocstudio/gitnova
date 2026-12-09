@@ -34,6 +34,19 @@ Prioritize clear, ordered interactions. Build original code-native UI, icons and
 
 Product UI strings and accessible labels use the frontend i18n lookup with entries in both English and Thai catalogs. Preserve repository/workspace names, refs, paths, commit messages/authors, code and typed drafts as original data. Do not translate by rewriting the DOM or mutating native Git DTOs. Language changes must preserve in-progress UI state.
 
+## Submodule workflow
+
+Use the existing `.gitmodules`, committed and staged gitlinks, and child
+checkout metadata to determine the available actions. Show the detected
+registration and next step without requiring the user to retype a recorded URL
+or path. Make parent/child navigation and recovery accessible from History and
+Working changes, including staged deletion and a missing checkout. Review
+consequential writes, preserve local child work and retained object stores, and
+report bulk operations per child so an unrelated failure does not block work in
+the parent or sibling repositories. Keep native Git publication checks for
+outgoing submodule commits and explain actionable failures using the affected
+path and commit. Apply the same workflow across supported hosting providers.
+
 # Resource limits during verification
 
 Run only one build/test runner at a time. Cargo compilation defaults to two jobs in .cargo/config.toml; use --test-threads=2 for Rust integration suites and retain the single Playwright worker. Finish and inspect one suite before starting another. A stalled executable launch is not a reason to start repeated copies: keep at most one diagnostic probe, terminate only task-owned stalled probes, and collect read-only system evidence before resuming. Do not launch the native app or heavy verification while investigating a machine freeze.

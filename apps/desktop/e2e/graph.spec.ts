@@ -468,7 +468,7 @@ test('related submodule initialize and recorded restore are previewed without ch
   writeFileSync(join(source, 'file.txt'), 'second\n'); git(source, ['commit', '-am', 'Module second']); const second = git(source, ['rev-parse', 'HEAD']);
   git(parent, ['init', '-b', 'main']); git(parent, ['-c', 'protocol.file.allow=always', 'submodule', 'add', source, 'packages/module']); git(join(parent, 'packages/module'), ['switch', '--detach', first]); git(parent, ['add', '.']); git(parent, ['commit', '-m', 'Recorded first module']); git(folder, ['clone', parent, repo]);
   await connectRealCore(page, join(folder, 'initialize-state.json')); await page.goto('/'); await page.getByLabel('Add an existing repository').fill(repo); await page.getByRole('button', { name: 'Open', exact: true }).click(); await expect(page.locator('.repo-picker')).toContainText('initialize-local');
-  await page.getByRole('button', { name: /My workspace/ }).click(); await page.getByRole('button', { name: 'Initialize…', exact: true }).click();
+  await page.getByRole('button', { name: /My workspace/ }).click(); await page.getByRole('region', { name: 'Workspaces and repositories' }).getByRole('button', { name: 'Initialize…', exact: true }).click();
   const review = page.getByRole('region', { name: 'Review submodule packages/module', exact: true }); await expect(review).toContainText(first.slice(0, 12), { timeout: 30000 }); await expect(review).toContainText('Not initialized');
   // Inspection between preview and apply must not refresh the index and stale its token.
   const reviewedIndex = readFileSync(join(repo, '.git/index'));
@@ -484,11 +484,11 @@ test('related submodule initialize and recorded restore are previewed without ch
   await page.evaluate(() => window.dispatchEvent(new Event('focus'))); await page.getByRole('button', { name: /My workspace/ }).click();
   // Reopening the picker refreshes discovery; the staged pointer is shown independently.
   await expect(page.getByRole('region', { name: 'Workspaces and repositories' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Restore recorded…', exact: true })).toBeVisible({ timeout: 30000 });
-  await page.getByRole('button', { name: 'Restore recorded…', exact: true }).click(); await expect(review).toContainText(second.slice(0, 12), { timeout: 30000 }); await expect(review).toContainText('staged pointer');
+  await expect(page.getByRole('region', { name: 'Workspaces and repositories' }).getByRole('button', { name: 'Restore recorded…', exact: true })).toBeVisible({ timeout: 30000 });
+  await page.getByRole('region', { name: 'Workspaces and repositories' }).getByRole('button', { name: 'Restore recorded…', exact: true }).click(); await expect(review).toContainText(second.slice(0, 12), { timeout: 30000 }); await expect(review).toContainText('staged pointer');
   await page.screenshot({ path: testInfo.outputPath('restore-recorded.png') }); await page.getByRole('button', { name: 'Restore recorded version', exact: true }).click(); await expect(page.locator('.submodule-open')).toContainText(`checkout ${second.slice(0, 8)}`, { timeout: 45000 });
   expect(git(child, ['rev-parse', 'HEAD'])).toBe(second); expect(git(repo, ['rev-parse', 'HEAD:packages/module'])).toBe(first); expect(git(repo, ['status', '--porcelain'])).toBe('M  packages/module');
-  await expect(page.getByRole('button', { name: 'Restore recorded…', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Workspaces and repositories' }).getByRole('button', { name: 'Restore recorded…', exact: true })).toHaveCount(0);
   await page.locator('.submodule-open').click(); await expect(page.locator('.repo-picker')).toContainText('module'); await expect(page.locator('.branch-current')).toContainText(second.slice(0, 8));
 });
 
@@ -3375,4 +3375,40 @@ test('copy repository link uses the clicked workspace entry', async ({page,conte
   await page.getByRole('button',{name:'Copy repository link for project-1'}).click();
   await expect(page.getByText('Add a remote to copy the repository link.')).toBeVisible();
   await expectAlignedActions();
+});
+
+test('submodule management restores a staged deletion and initializes missing checkouts in bulk', async ({page})=>{
+  test.setTimeout(180000);
+  const source=join(folder,'bulk-submodule-source'),parent=join(folder,'bulk-submodule-parent'),repo=join(folder,'bulk-submodule-local');
+  mkdirSync(source);mkdirSync(parent);
+  git(source,['init','-b','main']);writeFileSync(join(source,'file.txt'),'child\n');git(source,['add','.']);git(source,['commit','-m','Child']);
+  git(parent,['init','-b','main']);git(parent,['-c','protocol.file.allow=always','submodule','add',source,'first']);git(parent,['-c','protocol.file.allow=always','submodule','add',source,'second']);git(parent,['add','.']);git(parent,['commit','-m','Two submodules']);git(folder,['clone',parent,repo]);
+  git(repo,['rm','--cached','first','second']);
+  await connectRealCore(page,join(folder,'bulk-submodule-state.json'));await page.goto('/');
+  await page.getByLabel('Add an existing repository').fill(repo);await page.getByRole('button',{name:'Open',exact:true}).click();
+  const panel=page.getByRole('region',{name:'Branch submodules',exact:true});
+  await page.locator('.working-row').click();
+  await page.getByRole('button',{name:'Discard changes…',exact:true}).click();
+  const discard=page.getByRole('region',{name:'Review discard',exact:true});
+  await expect(discard.getByLabel('Discard first',{exact:true})).toBeDisabled();
+  await discard.getByRole('button',{name:'Restore registration…',exact:true}).first().click();
+  const registration=page.getByRole('region',{name:'Review submodule registration',exact:true});
+  await registration.getByRole('button',{name:'Review registration change',exact:true}).click();
+  await registration.getByRole('button',{name:'Unstage registration',exact:true}).click();
+  await expect(panel.getByRole('button',{name:'Restore registration…',exact:true})).toHaveCount(1);
+  await panel.getByRole('button',{name:'Restore registration…',exact:true}).click();
+  await panel.getByRole('button',{name:'Review registration change',exact:true}).click();
+  await panel.getByRole('button',{name:'Unstage registration',exact:true}).click();
+  await expect(panel.getByRole('button',{name:'Initialize all…',exact:true})).toBeEnabled();
+  await panel.getByRole('button',{name:'Initialize all…',exact:true}).click();
+  await expect(panel.getByRole('button',{name:'Apply reviewed submodules',exact:true})).toBeEnabled();
+  await panel.getByRole('button',{name:'Apply reviewed submodules',exact:true}).click();
+  await expect(panel.getByText('Completed',{exact:false})).toHaveCount(2,{timeout:90000});
+  await panel.getByRole('button',{name:'Close',exact:true}).click();
+  await expect(panel.locator('.branch-submodule-open').first()).toBeEnabled();
+  await panel.locator('.branch-submodule-open').first().click();
+  await expect(page.getByRole('button',{name:'Return to bulk-submodule-local',exact:true})).toBeVisible();
+  await page.getByRole('button',{name:'Return to bulk-submodule-local',exact:true}).click();
+  await expect(page.locator('.repo-picker')).toContainText('bulk-submodule-local');
+  expect(git(repo,['status','--porcelain'])).toBe('');
 });
