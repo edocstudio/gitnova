@@ -61,6 +61,16 @@ pub(crate) fn pinned_push_args(args: &[std::ffi::OsString]) -> Vec<std::ffi::OsS
     let Some(url) = args.get(separator + 1) else {
         return result;
     };
+    // The branch-push caller has reviewed the named remote's URL and standard
+    // tracking mapping. Credentials are still selected from the original URL.
+    if let Some(remote) = args[..position].as_chunks::<2>().0.iter().find_map(|pair| {
+        pair[1]
+            .to_str()?
+            .strip_prefix("gitnova.reviewedPushRemote=")
+    }) {
+        result[separator + 1] = remote.into();
+        return result;
+    }
     let name = format!("gitnova-reviewed-{}", uuid::Uuid::new_v4().simple());
     let mut assignment = std::ffi::OsString::from(format!("remote.{name}.url="));
     assignment.push(url);

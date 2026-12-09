@@ -74,28 +74,34 @@ impl GitCli {
 }
 
 impl GitCli {
-    pub fn add_submodule_registration(&self, root: &Path, source: &str, path: &Path) -> Result<()> {
+    pub fn add_submodule_registration(
+        &self,
+        root: &Path,
+        source: &str,
+        path: &Path,
+        name: Option<&str>,
+    ) -> Result<()> {
         self.validate_submodule_source(source)?;
         crate::working::relative(&NativePath::new(path))?;
-        run_fetch(
-            root,
-            &[
-                "-c".into(),
-                "submodule.recurse=false".into(),
-                "-c".into(),
-                "fetch.recurseSubmodules=false".into(),
-                "-c".into(),
-                "init.templateDir=".into(),
-                "-c".into(),
-                format!("gitnova.credentialTarget={source}").into(),
-                "submodule".into(),
-                "add".into(),
-                "--".into(),
-                source.into(),
-                path.as_os_str().into(),
-            ],
-        )
+        let mut args: Vec<OsString> = vec![
+            "-c".into(),
+            "submodule.recurse=false".into(),
+            "-c".into(),
+            "fetch.recurseSubmodules=false".into(),
+            "-c".into(),
+            "init.templateDir=".into(),
+            "-c".into(),
+            format!("gitnova.credentialTarget={source}").into(),
+            "submodule".into(),
+            "add".into(),
+        ];
+        if let Some(name) = name {
+            args.extend(["--name".into(), name.into()]);
+        }
+        args.extend(["--".into(), source.into(), path.as_os_str().into()]);
+        run_fetch(root, &args)
     }
+
     pub fn remove_submodule_registration(
         &self,
         root: &Path,

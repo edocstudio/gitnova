@@ -1,8 +1,101 @@
 # GitNova session handoff
 
-Updated: 2026-12-02 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
+Updated: 2026-12-09 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
 first. This checkpoint supplements the latest user request and live Git/process
 state. Communicate with this user in Thai.
+
+## Submodule Management 1.25.0
+
+Implemented on `feat/submodule-management`, based on `81ed4f7`.
+Desktop 1.25.0 is installed and verified. Recheck live state before editing.
+The user approved a unified, friendly submodule workflow and a fix for the
+blocked discard of a staged submodule deletion.
+
+Acceptance criteria:
+
+1. Detect registrations from the existing `.gitmodules` and Git state.
+   Show missing/uninitialized, mismatched URL or pointer, dirty, unpublished,
+   and recovery-needed states with direct Initialize, Sync, Update, Review,
+   Recover or Open actions. Reuse the recorded path and source. Provide
+   Initialize all and Sync all with per-child progress and outcomes.
+2. For a new registration, offer workspace repository selection, remote URL
+   and local checkout. Suggest the folder name, allow editing it, preview the
+   scope, and show progress and the resulting staged registration.
+3. Make parent/child navigation fast, including Return to parent, and offer
+   pointer diff, fetch, URL sync/edit, recorded-version restore, removal and
+   recovery from the existing Submodules panel and Working changes.
+4. Isolate failures per child. Continue independent operations and preserve
+   parent history, editing and commit operations. A parent-only push should
+   proceed when native Git confirms the outgoing history is safe. If an outgoing
+   gitlink requires an unpublished commit, identify the child path and exact
+   commit and provide a direct recovery action. Keep the native submodule
+   availability check, destination validation and explicit confirmation.
+5. Fix the Working changes discard dead end. A staged deleted gitlink can
+   currently show “Submodule pointer writes need a separate reviewed workflow”
+   and disable Discard without a recovery action. Offer a direct reviewed
+   restore/unstage registration flow, including when the current child folder
+   is missing and the registration exists only in HEAD. Restore the parent
+   pointer/manifest as appropriate, then offer initialization or recorded
+   checkout restoration independently. Preserve unrelated staged changes,
+   child local commits, dirty files and retained object stores. Mixed selections
+   should still allow independent file discard and clear submodule recovery.
+
+First inspect the existing native submodule reader, lifecycle, update/sync,
+registration index and push diagnostics, plus the frontend SubmoduleEntry,
+SubmoduleLifecycle, SubmodulePointerControls, RelatedMaintenance and
+WorkingDetails. Reuse their existing APIs and review surfaces. Check all
+related entry points and English/Thai localization. Verify with temporary Git
+repositories and frontend interaction tests for missing checkout, URL mismatch,
+mixed child success/failure, dirty/unpublished child, staged deletion recovery
+and parent-only push. Then bump version, build and install the macOS app, verify
+the installed version and report branch, commit and checks.
+
+Delivered: branch panel provides direct Initialize/Restore recorded actions,
+reviewed Initialize all for direct children and Sync all for initialized
+children, with per-child outcomes and continued execution after child errors.
+Add registration offers a workspace repository with its configured remote URL,
+editable URL/local source and suggested folder. Related child navigation exposes
+Return to parent. Discovery reports unsafe child paths and nested manifest
+errors per relation. Staged deletions appear in History and Working changes;
+Discard excludes the deleted gitlink from normal file discard and offers
+reviewed Unstage registration. Native index recovery also accepts a deleted
+gitlink with unchanged manifest and missing checkout while preserving unrelated
+staging. Initialization remains a separately reviewed action after recovery.
+
+Verification: eight registration, 22 ref/push, 17 related maintenance and 22
+submodule update tests passed (69 Rust tests). Four real-Git browser scenarios
+passed, with the new recovery case rerun after adding the Discard entry point.
+Frontend tests, production TypeScript/Vite build and macOS release build passed.
+Installed bundle version 1.25.0, signature, binary equality and embedded UI
+verified. No writes to private repositories or live GitLab verification.
+
+Remaining coverage/enhancements: bulk mixed-success/error and Sync all UI
+scenarios were not exercised end to end. URL mismatch and publication evidence
+are available through existing explicit review flows; automatic per-row badges
+are not implemented. A manifest-only path with no indexed or historical
+gitlink still needs separate registration review; nested initialization is
+available individually after the parent checkout exists. Do not report these
+cases as fully automatic.
+
+## Parent push and retained submodule metadata
+
+Version 1.24.2 on `fix/push-and-submodule-registration` (base b52fb49).
+Branch push uses the reviewed configured remote name for a matching standard
+fetch/push mapping, so native submodule checks can exclude remote-tracked
+parent history. Split or nonstandard remotes retain isolated URL execution.
+The source OID, destination review, explicit non-force flags, native
+submodule check and URL-scoped credentials remain in use. Named remote execution
+relies on the revalidated local remote configuration. No private repository was
+written in verification.
+
+Re-adding a submodule whose previous metadata remains uses a distinct reviewed
+registration name and preserves the old object store. The review shows the new
+name before confirmation. Tests use temporary Git repositories, including
+re-registration and parent-only push with a removed child checkout.
+All 22 ref/push tests, seven registration tests and 113 frontend tests passed.
+TypeScript/Vite and macOS release build passed. Installed Desktop 1.24.2 and
+verified bundle version, signature, embedded UI and binary equality. Private
+GitLab end-to-end push and interactive native UI were not tested.
 
 ## Workspace repository actions
 

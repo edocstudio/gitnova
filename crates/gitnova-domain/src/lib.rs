@@ -1582,6 +1582,8 @@ pub struct SubmoduleLifecyclePreview {
     pub branch: Option<String>,
     pub child_head: Option<String>,
     pub download: bool,
+    #[serde(default)]
+    pub registration_name: Option<String>,
     pub recovery_dir: NativePath,
     pub token: String,
     pub blocked_reason: Option<String>,

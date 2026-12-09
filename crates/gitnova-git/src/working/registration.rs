@@ -169,7 +169,9 @@ impl GitCli {
         }
         let addition = head.is_none() && old_section.is_none() && new_section.is_some();
         let removal = head.is_some() && old_section.is_some() && new_section.is_none();
-        if !addition && !removal {
+        let pointer_only =
+            r.kind == "unstage" && head.is_some() && old_section.is_some() && old == new;
+        if !addition && !removal && !pointer_only {
             return Err(error("Choose a pending registration addition or removal. Existing pointers use pointer review."));
         }
         let changes = self.working_changes(root)?;
@@ -221,6 +223,7 @@ impl GitCli {
             )?
             .bytes;
         let mut indexed_manifest = vec![];
+        let mut indexed_pointer = false;
         for record in index.split(|b| *b == 0).filter(|r| !r.is_empty()) {
             let tab = record
                 .iter()
@@ -246,10 +249,15 @@ impl GitCli {
                     .bytes;
             } else if fields[0] != b"160000" {
                 return Err(error("The index path is not a submodule registration."));
+            } else {
+                indexed_pointer = true;
             }
         }
         let indexed = manifest(self, root, &indexed_manifest)?;
         let indexed_section = section(&indexed, &r.path)?;
+        if pointer_only && (indexed_pointer || indexed_manifest != before) {
+            return Err(error("Choose a pending registration addition or removal. Existing pointers use pointer review."));
+        }
         if without(&indexed, indexed_section.as_deref()) != without(&old, old_section.as_deref()) {
             return Err(error(
                 "Other staged manifest changes must be reviewed separately.",
@@ -310,6 +318,7 @@ impl GitCli {
             branch: status.branch,
             child_head: target,
             download: false,
+            registration_name: None,
             recovery_dir,
             token,
             blocked_reason: blocked,

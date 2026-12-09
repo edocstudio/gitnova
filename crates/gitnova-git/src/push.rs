@@ -443,6 +443,18 @@ impl GitCli {
                 ],
             );
         }
+        // For a normal fetch/push mapping, retain the configured remote identity
+        // so Git can exclude its already-published parent history during the
+        // native submodule check. Keep the isolated URL path for split remotes.
+        if review.tracking_ref.is_some() && self.push_destination(path, &request.remote)? == url {
+            args.splice(
+                0..0,
+                [
+                    OsString::from("-c"),
+                    OsString::from(format!("gitnova.reviewedPushRemote={}", request.remote)),
+                ],
+            );
+        }
         run_fetch(path, &args).map_err(|e| {
             AppError::new(&e.code, e.message.replace(&url, &display_destination(&url)))
         })?;

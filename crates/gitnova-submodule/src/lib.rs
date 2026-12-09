@@ -102,10 +102,22 @@ pub fn module_names(git: &GitCli, root: &Path) -> Result<HashMap<PathBuf, String
 pub fn inspect(git: &GitCli, root: &Path) -> Result<Vec<DiscoveredSubmodule>> {
     let mut queue = VecDeque::from([(root.to_path_buf(), PathBuf::new(), 0usize)]);
     let mut seen = HashSet::new();
-    let mut result = vec![];
+    let mut result: Vec<DiscoveredSubmodule> = vec![];
     seen.insert(git.discover(root)?.git_dir);
     while let Some((parent, prefix, depth)) = queue.pop_front() {
-        let names = module_names(git, &parent)?;
+        let names = match module_names(git, &parent) {
+            Ok(names) => names,
+            Err(error) if depth > 0 => {
+                if let Some(row) = result
+                    .iter_mut()
+                    .find(|row| row.state.path == NativePath::new(&prefix))
+                {
+                    row.state.inspection_error = Some(error.message);
+                }
+                continue;
+            }
+            Err(error) => return Err(error),
+        };
         let bytes = git
             .read(
                 &parent,
@@ -177,9 +189,12 @@ pub fn inspect(git: &GitCli, root: &Path) -> Result<Vec<DiscoveredSubmodule>> {
             }
             let relative_path = path_from_bytes(entry[tab + 1..].to_vec())?;
             relative(&relative_path)?;
-            let child = checked_child(&parent, &relative_path)?;
-            let initialized = std::fs::symlink_metadata(child.join(".git")).is_ok();
-            let mut inspection_error = None;
+            let (child, mut inspection_error) = match checked_child(&parent, &relative_path) {
+                Ok(child) => (child, None),
+                Err(error) => (parent.join(&relative_path), Some(error.message)),
+            };
+            let initialized =
+                inspection_error.is_none() && std::fs::symlink_metadata(child.join(".git")).is_ok();
             let status = if initialized {
                 match git.status(&child) {
                     Ok(status) => Some(status),
@@ -193,8 +208,10 @@ pub fn inspect(git: &GitCli, root: &Path) -> Result<Vec<DiscoveredSubmodule>> {
             };
             let root_relative = prefix.join(&relative_path);
             if initialized && inspection_error.is_none() {
-                let discovery = git.discover(&child)?;
-                if !seen.insert(discovery.git_dir) {
+                let discovery = git.discover(&child);
+                if let Err(error) = &discovery {
+                    inspection_error = Some(error.message.clone());
+                } else if !seen.insert(discovery.unwrap().git_dir) {
                     inspection_error = Some(
                         "Repeated worktree or submodule cycle; nested discovery stopped.".into(),
                     );
