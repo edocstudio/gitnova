@@ -820,6 +820,28 @@ fn pushing_a_parent_never_implicitly_publishes_an_unpushed_submodule_commit() {
     let receipt = app.push_branch(&id, &request, &review.token).unwrap();
     assert_eq!(receipt.status, "succeeded", "{}", receipt.summary);
     assert_eq!(remote_oid(&parent_remote, "main"), head);
+
+    // A later parent-only commit can be pushed even if the published child
+    // has been removed from the current index and its checkout is missing.
+    git(&repo, &["rm", "--cached", "libs/child"]);
+    fs::remove_dir_all(&child).unwrap();
+    fs::write(repo.join("file.txt"), "parent only\n").unwrap();
+    git(
+        &repo,
+        &["commit", "--only", "-m", "Parent only", "--", "file.txt"],
+    );
+    let parent_only = git(&repo, &["rev-parse", "HEAD"]);
+    let request = PushRequest {
+        oid: parent_only.clone(),
+        ..request
+    };
+    let index = fs::read(repo.join(".git/index")).unwrap();
+    let review = app.preview_push(&id, &request).unwrap();
+    assert!(review.submodule_report.as_ref().unwrap().issues.is_empty());
+    let receipt = app.push_branch(&id, &request, &review.token).unwrap();
+    assert_eq!(receipt.status, "succeeded", "{receipt:?}");
+    assert_eq!(remote_oid(&parent_remote, "main"), parent_only);
+    assert_eq!(fs::read(repo.join(".git/index")).unwrap(), index);
 }
 
 #[test]

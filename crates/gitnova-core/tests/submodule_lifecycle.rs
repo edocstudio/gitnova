@@ -135,6 +135,55 @@ fn add_download_and_remove_registration_keep_unrelated_staging_child_work_and_ob
     assert!(p.recovery_dir.to_path().unwrap().join("index").exists());
 }
 #[test]
+fn removed_submodule_can_be_added_again_without_overwriting_retained_objects() {
+    let f = fixture();
+    let add = f
+        .app
+        .preview_submodule_lifecycle(&f.id, &request(&f, "add"))
+        .unwrap();
+    assert_eq!(
+        f.app
+            .change_submodule_lifecycle(&f.id, &add.request, &add.token)
+            .unwrap()
+            .status,
+        "succeeded"
+    );
+    git(&f.root, &["commit", "-m", "register child"]);
+    let child = f.root.join("child");
+    let admin = PathBuf::from(git(&child, &["rev-parse", "--absolute-git-dir"]));
+    let remove = f
+        .app
+        .preview_submodule_lifecycle(&f.id, &request(&f, "remove"))
+        .unwrap();
+    assert_eq!(
+        f.app
+            .change_submodule_lifecycle(&f.id, &remove.request, &remove.token)
+            .unwrap()
+            .status,
+        "succeeded"
+    );
+    git(&f.root, &["commit", "-m", "remove child"]);
+    fs::remove_dir_all(&child).unwrap();
+    let add = f
+        .app
+        .preview_submodule_lifecycle(&f.id, &request(&f, "add"))
+        .unwrap();
+    assert!(add.registration_name.is_some());
+    assert!(add.blocked_reason.is_none(), "{add:?}");
+    assert_eq!(
+        f.app
+            .change_submodule_lifecycle(&f.id, &add.request, &add.token)
+            .unwrap()
+            .status,
+        "succeeded"
+    );
+    assert!(admin.exists());
+    assert_ne!(
+        PathBuf::from(git(&child, &["rev-parse", "--absolute-git-dir"])),
+        admin
+    );
+}
+#[test]
 fn existing_independent_child_is_attached_without_checkout_or_branch_change() {
     let f = fixture();
     let child = f.root.join("child");

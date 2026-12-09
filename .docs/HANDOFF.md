@@ -1,8 +1,28 @@
 # GitNova session handoff
 
-Updated: 2026-12-02 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
+Updated: 2026-12-09 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
 first. This checkpoint supplements the latest user request and live Git/process
 state. Communicate with this user in Thai.
+
+## Parent push and retained submodule metadata
+
+Version 1.24.2 on `fix/push-and-submodule-registration` (base b52fb49).
+Branch push uses the reviewed configured remote name for a matching standard
+fetch/push mapping, so native submodule checks can exclude remote-tracked
+parent history. Split or nonstandard remotes retain isolated URL execution.
+The source OID, destination review, explicit non-force flags, native
+submodule check and URL-scoped credentials remain in use. Named remote execution
+relies on the revalidated local remote configuration. No private repository was
+written in verification.
+
+Re-adding a submodule whose previous metadata remains uses a distinct reviewed
+registration name and preserves the old object store. The review shows the new
+name before confirmation. Tests use temporary Git repositories, including
+re-registration and parent-only push with a removed child checkout.
+All 22 ref/push tests, seven registration tests and 113 frontend tests passed.
+TypeScript/Vite and macOS release build passed. Installed Desktop 1.24.2 and
+verified bundle version, signature, embedded UI and binary equality. Private
+GitLab end-to-end push and interactive native UI were not tested.
 
 ## Workspace repository actions
 

@@ -176,7 +176,7 @@ export interface GitCommitIdentity {name:string;email:string}
 export interface CommitIdentityContext {repository?:boolean;identity:GitCommitIdentity;connection:HostProfile|null}
 
 export interface SubmoduleLifecycleRequest {kind:'add'|'remove'|'stage'|'unstage';path:string;source:string;id:string}
-export interface SubmoduleLifecyclePreview { manifestBefore?:string|null; manifestAfter?:string|null;request:SubmoduleLifecycleRequest;branch:string|null;childHead:string|null;download:boolean;recoveryDir:NativePath;token:string;blockedReason:string|null}
+export interface SubmoduleLifecyclePreview { manifestBefore?:string|null; manifestAfter?:string|null;request:SubmoduleLifecycleRequest;branch:string|null;childHead:string|null;download:boolean;registrationName?:string|null;recoveryDir:NativePath;token:string;blockedReason:string|null}
 
 export interface StaleLockPreview {path:NativePath;ownerPid:number|null;exists:boolean;token:string;blockedReason:string|null}
 

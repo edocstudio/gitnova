@@ -310,6 +310,7 @@ impl GitCli {
             branch: status.branch,
             child_head: target,
             download: false,
+            registration_name: None,
             recovery_dir,
             token,
             blocked_reason: blocked,

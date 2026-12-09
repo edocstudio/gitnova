@@ -141,6 +141,7 @@ pub fn preview(
     let mut child_head = None;
     let mut child_snapshot = None;
     let mut download = false;
+    let mut registration_name = None;
     let mut source = request.source.clone();
     if request.kind == "remove" {
         if !request.source.is_empty() {
@@ -218,7 +219,16 @@ pub fn preview(
         };
         let admin = d.common_dir.join("modules").join(&path);
         if fs::symlink_metadata(admin).is_ok() {
-            blocked=Some("Retained submodule metadata exists at this destination. Inspect or choose another folder; history will not be overwritten.".into());
+            // A new logical registration can use a fresh object store while the
+            // old one remains available for recovery, even on case-insensitive disks.
+            let name = format!("gitnova-{}", request.id);
+            if fs::symlink_metadata(d.common_dir.join("modules").join(&name)).is_ok()
+                || names.values().any(|existing| existing == &name)
+            {
+                blocked = Some("This registration name already exists. Review again.".into());
+            } else {
+                registration_name = Some(name);
+            }
         }
     }
     if !download && child.is_dir() {
@@ -261,6 +271,7 @@ pub fn preview(
         &child_head,
         &child_snapshot,
         download,
+        &registration_name,
         &blocked,
         NativePath::new(&d.common_dir),
     ))
@@ -280,6 +291,7 @@ pub fn preview(
         branch: status.branch,
         child_head,
         download,
+        registration_name,
         recovery_dir,
         token,
         blocked_reason: blocked,
@@ -368,6 +380,7 @@ pub fn apply(
                 root,
                 &request.source,
                 &std::path::PathBuf::from(&request.path),
+                p.registration_name.as_deref(),
             )?;
         } else {
             let names = module_names(git, root)?;
