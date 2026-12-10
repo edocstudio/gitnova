@@ -1,8 +1,30 @@
 # GitNova session handoff
 
-Updated: 2026-12-09 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
+Updated: 2026-12-10 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
 first. This checkpoint supplements the latest user request and live Git/process
 state. Communicate with this user in Thai.
+
+## Retained submodule checkout recovery 1.25.1
+
+On `fix/recover-retained-submodule` based on f90bffa. For an empty or missing
+checkout with retained metadata, Initialize previews an offline Recover action
+when the stored HEAD equals the recorded parent gitlink and the retained index
+matches the commit without hidden flags. It checks metadata identity, active
+operations, worktree locator, refs and config in the review token and uses
+native Git submodule update with no fetch and protocol access disabled.
+History, Working changes, workspace related repositories and Initialize all
+share this path. A different retained HEAD, staged/hidden data or unsafe
+metadata remains blocked with an explicit reason. Recovery of a different
+retained revision still needs a separate preserving workflow.
+
+All 24 submodule update tests passed, including offline restoration and
+protection of staged data. Real-Git browser test recovered two deleted
+checkouts via Working changes and Initialize all with the source unavailable.
+All 113 frontend tests, TypeScript/Vite and macOS release build passed.
+Installed Desktop 1.25.1 verified signature, version, binary and embedded UI.
+Private repository inspection was read-only; no recovery or push was applied
+to it. The observed missing checkout's retained HEAD matched its recorded
+gitlink; final end-to-end verification used disposable repos.
 
 ## Submodule Management 1.25.0
 

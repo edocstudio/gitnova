@@ -417,6 +417,68 @@ fn cached_metadata_and_hidden_index_entries_require_review_without_discarding_wo
     assert!(f.root.join(".git/modules/module/HEAD").exists());
 }
 #[test]
+fn recover_missing_checkout_from_retained_metadata_without_fetching() {
+    let f = fixture();
+    initialize(&f);
+    let child = f.root.join("module");
+    git(&child, &["branch", "preserved-local", &f.second]);
+    let refs = git(
+        &child,
+        &["for-each-ref", "--format=%(refname) %(objectname)"],
+    );
+    let parent = fs::read(f.root.join(".git/index")).unwrap();
+    fs::remove_dir_all(&child).unwrap();
+    // The source is unavailable, so recovery must use retained objects offline.
+    fs::rename(f._dir.path().join("source"), f._dir.path().join("offline")).unwrap();
+    let preview = f
+        .app
+        .preview_submodule_update(&f.id, &module(), "initialize")
+        .unwrap();
+    assert!(preview.recover_cached, "{preview:?}");
+    assert!(!preview.network_required);
+    assert!(preview.blocked_reason.is_none(), "{preview:?}");
+    assert!(!child.exists());
+    let receipt = f
+        .app
+        .update_submodule(&f.id, &module(), "initialize", &preview.token)
+        .unwrap();
+    assert_eq!(receipt.status, "succeeded", "{receipt:?}");
+    assert_eq!(git(&child, &["rev-parse", "HEAD"]), f.first);
+    assert_eq!(
+        git(
+            &child,
+            &["for-each-ref", "--format=%(refname) %(objectname)"]
+        ),
+        refs
+    );
+    assert_eq!(fs::read(f.root.join(".git/index")).unwrap(), parent);
+    assert_eq!(git(&f.root, &["status", "--porcelain"]), "");
+}
+
+#[test]
+fn retained_staged_content_blocks_recovery_without_changing_the_index() {
+    let f = fixture();
+    initialize(&f);
+    let child = f.root.join("module");
+    fs::write(child.join("file.txt"), "staged local work\n").unwrap();
+    git(&child, &["add", "file.txt"]);
+    let admin = f.root.join(".git/modules/module");
+    let index = fs::read(admin.join("index")).unwrap();
+    fs::remove_dir_all(&child).unwrap();
+    let preview = f
+        .app
+        .preview_submodule_update(&f.id, &module(), "initialize")
+        .unwrap();
+    assert!(!preview.recover_cached);
+    assert!(preview
+        .blocked_reason
+        .unwrap()
+        .contains("staged or hidden local work"));
+    assert_eq!(fs::read(admin.join("index")).unwrap(), index);
+    assert!(!child.exists());
+}
+
+#[test]
 fn ignored_child_files_are_not_overwritten_and_failed_initialization_reports_partial_state() {
     let f = fixture();
     initialize(&f);

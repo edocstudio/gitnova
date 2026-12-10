@@ -3412,3 +3412,32 @@ test('submodule management restores a staged deletion and initializes missing ch
   await expect(page.locator('.repo-picker')).toContainText('bulk-submodule-local');
   expect(git(repo,['status','--porcelain'])).toBe('');
 });
+
+test('retained submodule recovery works from Working changes and Initialize all while offline', async ({page})=>{
+  test.setTimeout(180000);
+  const source=join(folder,'recover-module-source'),repo=join(folder,'recover-module-parent');
+  mkdirSync(source);mkdirSync(repo);
+  git(source,['init','-b','main']);writeFileSync(join(source,'file.txt'),'child\n');git(source,['add','.']);git(source,['commit','-m','Child']);
+  git(repo,['init','-b','main']);git(repo,['-c','protocol.file.allow=always','submodule','add',source,'first']);git(repo,['-c','protocol.file.allow=always','submodule','add',source,'second']);git(repo,['add','.']);git(repo,['commit','-m','Record submodules']);
+  const recorded=git(join(repo,'first'),['rev-parse','HEAD']);
+  const index=readFileSync(join(repo,'.git/index'));
+  rmSync(join(repo,'first'),{recursive:true});rmSync(join(repo,'second'),{recursive:true});
+  renameSync(source,join(folder,'recover-module-offline'));
+  await connectRealCore(page,join(folder,'recover-module-state.json'));await page.goto('/');
+  await page.getByLabel('Add an existing repository').fill(repo);await page.getByRole('button',{name:'Open',exact:true}).click();
+  await page.locator('.working-row').click();
+  const working=page.locator('.working-submodule');
+  await working.getByRole('button',{name:'Initialize…',exact:true}).click();
+  await expect(working.getByRole('button',{name:'Recover recorded version',exact:true})).toBeEnabled();
+  await working.getByRole('button',{name:'Recover recorded version',exact:true}).click();
+  const panel=page.getByRole('region',{name:'Branch submodules',exact:true});
+  await expect(panel.getByRole('button',{name:'Initialize all…',exact:true})).toBeEnabled();
+  await panel.getByRole('button',{name:'Initialize all…',exact:true}).click();
+  await expect(panel.getByText('Recover submodule',{exact:false})).toBeVisible();
+  await panel.getByRole('button',{name:'Apply reviewed submodules',exact:true}).click();
+  await expect(panel.getByText('Completed',{exact:false})).toBeVisible({timeout:90000});
+  expect(git(join(repo,'first'),['rev-parse','HEAD'])).toBe(recorded);
+  expect(git(join(repo,'second'),['rev-parse','HEAD'])).toBe(recorded);
+  expect(git(repo,['status','--porcelain'])).toBe('');
+  expect(readFileSync(join(repo,'.git/index'))).toEqual(index);
+});

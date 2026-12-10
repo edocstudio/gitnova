@@ -507,6 +507,8 @@ pub struct SubmoduleUpdatePreview {
     pub parent_status: RepoStatus,
     pub preserved_by: Vec<String>,
     pub network_required: bool,
+    #[serde(default)]
+    pub recover_cached: bool,
     pub blocked_reason: Option<String>,
     pub token: String,
 }

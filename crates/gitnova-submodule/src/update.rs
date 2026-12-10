@@ -43,6 +43,161 @@ fn canonical_locator(path: &Path) -> Result<std::path::PathBuf> {
         }
     }
 }
+// Metadata-only reads work even when core.worktree points at a missing folder.
+fn retained_read(git: &GitCli, admin: &Path, args: &[&str]) -> Result<Vec<u8>> {
+    let mut command = vec![OsStr::new("--work-tree=.")];
+    command.extend(args.iter().map(OsStr::new));
+    Ok(git.read(admin, &command, 8 * 1024 * 1024)?.bytes)
+}
+
+fn retained_snapshot(git: &GitCli, admin: &Path, child: &Path, target: &str) -> Result<Vec<u8>> {
+    let blocked = |message: &str| AppError::new("submodule_blocked", message);
+    if !admin.is_dir()
+        || ["HEAD", "config", "index"].iter().any(|name| {
+            !std::fs::symlink_metadata(admin.join(name))
+                .is_ok_and(|m| m.is_file() && !m.file_type().is_symlink())
+        })
+        || [
+            "commondir",
+            "worktrees",
+            "config.worktree",
+            "index.lock",
+            "HEAD.lock",
+            "config.lock",
+            "info/grafts",
+        ]
+        .iter()
+        .any(|name| admin.join(name).exists())
+        || active_operation(admin)
+    {
+        return Err(blocked(
+            "Cached module metadata needs inspection before recovery.",
+        ));
+    }
+    if let Some(worktree) = git.optional_text(
+        admin,
+        &[
+            "--work-tree=.",
+            "config",
+            "--local",
+            "--get",
+            "core.worktree",
+        ],
+    )? {
+        if canonical_locator(&admin.join(worktree))? != canonical_locator(child)? {
+            return Err(blocked(
+                "Cached module metadata belongs to another checkout.",
+            ));
+        }
+    }
+    let identity = retained_read(
+        git,
+        admin,
+        &[
+            "rev-parse",
+            "--path-format=absolute",
+            "--absolute-git-dir",
+            "--git-common-dir",
+        ],
+    )?;
+    let identity = String::from_utf8(identity)
+        .map_err(|_| blocked("Cached module metadata needs inspection before recovery."))?;
+    if identity.lines().count() != 2 || identity.lines().any(|value| Path::new(value) != admin) {
+        return Err(blocked(
+            "Cached module metadata needs inspection before recovery.",
+        ));
+    }
+    let head = retained_read(git, admin, &["rev-parse", "--verify", "HEAD"])?;
+    let head = std::str::from_utf8(&head)
+        .map_err(|_| blocked("Cached module metadata needs inspection before recovery."))?
+        .trim();
+    if head != target {
+        return Err(blocked("Cached module metadata contains a different checkout revision. Inspect its local commits before recovery."));
+    }
+    let index = retained_read(git, admin, &["ls-files", "--stage", "-z"])?;
+    let flags = retained_read(git, admin, &["ls-files", "-v", "-z"])?;
+    let tree = retained_read(
+        git,
+        admin,
+        &[
+            "ls-tree",
+            "-r",
+            "-z",
+            "--format=%(objectmode) %(objectname) 0%x09%(path)",
+            "HEAD",
+        ],
+    )?;
+    let records = |bytes: &[u8]| {
+        let mut rows = bytes
+            .split(|b| *b == 0)
+            .filter(|row| !row.is_empty())
+            .map(|row| row.to_vec())
+            .collect::<Vec<_>>();
+        rows.sort();
+        rows
+    };
+    if records(&index) != records(&tree)
+        || flags
+            .split(|b| *b == 0)
+            .filter(|row| !row.is_empty())
+            .any(|row| !row.starts_with(b"H "))
+    {
+        return Err(blocked("Cached module metadata contains staged or hidden local work. Preserve it before recovery."));
+    }
+    let refs = retained_read(
+        git,
+        admin,
+        &["for-each-ref", "--format=%(refname)%00%(objectname)"],
+    )?;
+    if refs
+        .split(|b| *b == b'\n')
+        .any(|row| row.starts_with(b"refs/replace/"))
+    {
+        return Err(blocked(
+            "Cached module metadata needs inspection before recovery.",
+        ));
+    }
+    let config = retained_read(git, admin, &["config", "--null", "--list"])?;
+    serde_json::to_vec(&(identity, head, index, flags, refs, config))
+        .map_err(|e| AppError::new("snapshot", e.to_string()))
+}
+
+fn retained_admin(git: &GitCli, parent: &Path, name: &str) -> Result<std::path::PathBuf> {
+    let discovery = git.discover(parent)?;
+    let path = git
+        .read(
+            parent,
+            &[
+                OsStr::new("rev-parse"),
+                OsStr::new("--path-format=absolute"),
+                OsStr::new("--git-path"),
+                OsStr::new(&format!("modules/{name}")),
+            ],
+            65536,
+        )?
+        .bytes;
+    let path = path_from_bytes(path.strip_suffix(b"\n").unwrap_or(&path).to_vec())?;
+    let anchor = if path.starts_with(&discovery.git_dir) {
+        &discovery.git_dir
+    } else {
+        &discovery.common_dir
+    };
+    let relative = path.strip_prefix(anchor).map_err(|_| {
+        AppError::new(
+            "submodule_path",
+            "Module metadata resolves outside the registered Git directories.",
+        )
+    })?;
+    let checked = checked_child(anchor, relative)?;
+    if canonical_locator(&checked)? != checked {
+        return Err(AppError::new(
+            "submodule_path",
+            "Module metadata resolves outside the registered Git directories.",
+        ));
+    }
+    Ok(checked)
+}
+
 fn config(git: &GitCli, parent: &Path) -> Result<Vec<u8>> {
     Ok(git
         .read(
@@ -265,6 +420,7 @@ fn preview_inner(
     let mut child_settings = None;
     let mut child_head_index = None;
     let mut source_base = None;
+    let mut retained = None;
     if active_operation(&root_discovery.git_dir)
         || (!held_index && root_discovery.git_dir.join("index.lock").exists())
         || root_discovery.git_dir.join("HEAD.lock").exists()
@@ -331,37 +487,12 @@ fn preview_inner(
             blocked = Some("The submodule destination is not empty. Its existing contents will not be overwritten.".into());
         }
         if let Some(name) = &sub.config_name {
-            let admin = format!("modules/{name}");
-            let mut bytes = git
-                .read(
-                    &parent,
-                    &[
-                        OsStr::new("rev-parse"),
-                        OsStr::new("--path-format=absolute"),
-                        OsStr::new("--git-path"),
-                        OsStr::new(&admin),
-                    ],
-                    65536,
-                )?
-                .bytes;
-            if bytes.last() == Some(&b'\n') {
-                bytes.pop();
-            }
-            let metadata_path = canonical_locator(&path_from_bytes(bytes)?)?;
-            let anchor = if metadata_path.starts_with(&discovery.git_dir) {
-                &discovery.git_dir
-            } else {
-                &discovery.common_dir
-            };
-            let relative = metadata_path.strip_prefix(anchor).map_err(|_| {
-                AppError::new(
-                    "submodule_path",
-                    "Module metadata resolves outside the registered Git directories.",
-                )
-            })?;
-            let metadata_path = checked_child(anchor, relative)?;
-            if std::fs::symlink_metadata(metadata_path).is_ok() {
-                blocked = Some("Cached module metadata already exists. Inspect or reattach it with Git before initializing here; hidden local commits must be preserved.".into());
+            let metadata_path = retained_admin(git, &parent, name)?;
+            if std::fs::symlink_metadata(&metadata_path).is_ok() {
+                match retained_snapshot(git, &metadata_path, &child, &target_oid) {
+                    Ok(snapshot) => retained = Some((metadata_path, snapshot)),
+                    Err(error) => blocked = Some(error.message),
+                }
             }
         }
     } else if !sub.initialized {
@@ -514,6 +645,7 @@ fn preview_inner(
             &blocked,
         ),
         child_state.map(|state| state.token),
+        &retained,
     ))
     .map_err(|error| AppError::new("snapshot", error.to_string()))?;
     Ok(SubmoduleUpdatePreview {
@@ -526,7 +658,8 @@ fn preview_inner(
         source_base: source_base.as_deref().map(display_url),
         parent_status,
         preserved_by,
-        network_required: mode == "initialize",
+        network_required: mode == "initialize" && retained.is_none(),
+        recover_cached: retained.is_some(),
         blocked_reason: blocked,
         token: format!("{:x}", Sha256::digest(snapshot)),
     })
@@ -562,6 +695,20 @@ pub fn apply(git: &GitCli, root: &Path, sub: &Submodule, mode: &str, token: &str
             guards.push(git.acquire_operation(&child)?);
         }
     }
+    let retained_admin_path = if before.recover_cached {
+        Some(retained_admin(
+            git,
+            &parent,
+            sub.config_name
+                .as_deref()
+                .ok_or_else(|| AppError::new("submodule", "Missing submodule name."))?,
+        )?)
+    } else {
+        None
+    };
+    if let Some(admin) = &retained_admin_path {
+        guards.push(git.acquire_retained_submodule_operation(admin)?);
+    }
     let _root_index = if root_discovery.git_dir != parent_discovery.git_dir {
         Some(git.acquire_index_guard(root)?)
     } else {
@@ -581,16 +728,20 @@ pub fn apply(git: &GitCli, root: &Path, sub: &Submodule, mode: &str, token: &str
     let root_snapshot = git.head_index_snapshot(root)?;
     let parent_snapshot = git.head_index_snapshot(&parent)?;
     if mode == "initialize" {
-        let source = configured_url(
-            git,
-            &parent,
-            sub.config_name
-                .as_deref()
-                .ok_or_else(|| AppError::new("submodule", "Missing submodule name."))?,
-        )?
-        .ok_or_else(|| AppError::new("submodule", "Missing source URL."))?;
-        let source = crate::sync::resolved_url(git, &parent, &source)?;
-        git.initialize_recorded(&parent, &sub.relative_path.to_path()?, &source)?;
+        if confirmed.recover_cached {
+            git.recover_recorded_submodule(&parent, &sub.relative_path.to_path()?)?;
+        } else {
+            let source = configured_url(
+                git,
+                &parent,
+                sub.config_name
+                    .as_deref()
+                    .ok_or_else(|| AppError::new("submodule", "Missing submodule name."))?,
+            )?
+            .ok_or_else(|| AppError::new("submodule", "Missing source URL."))?;
+            let source = crate::sync::resolved_url(git, &parent, &source)?;
+            git.initialize_recorded(&parent, &sub.relative_path.to_path()?, &source)?;
+        }
     } else {
         git.restore_recorded(&child, &confirmed.target_oid)?;
     }

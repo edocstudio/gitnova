@@ -1,4 +1,11 @@
 {
+  "Recover submodule": "Recover submodule",
+  "Recover recorded version": "Recover recorded version",
+  "Recreates the missing checkout from retained Git metadata without fetching. The recorded commit, local branches and parent staging are preserved.": "Recreates the missing checkout from retained Git metadata without fetching. The recorded commit, local branches and parent staging are preserved.",
+  "Cached module metadata needs inspection before recovery.": "Cached module metadata needs inspection before recovery.",
+  "Cached module metadata belongs to another checkout.": "Cached module metadata belongs to another checkout.",
+  "Cached module metadata contains a different checkout revision. Inspect its local commits before recovery.": "Cached module metadata contains a different checkout revision. Inspect its local commits before recovery.",
+  "Cached module metadata contains staged or hidden local work. Preserve it before recovery.": "Cached module metadata contains staged or hidden local work. Preserve it before recovery.",
   "Registration removal staged": "Registration removal staged",
   "Return to {0}": "Return to {0}",
   "Workspace repository": "Workspace repository",

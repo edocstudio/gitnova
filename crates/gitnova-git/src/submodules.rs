@@ -56,6 +56,35 @@ impl SubmoduleWriter for GitCli {
 }
 
 impl GitCli {
+    /// Restore a reviewed retained object store without contacting any remote.
+    pub fn recover_recorded_submodule(&self, parent: &Path, relative: &Path) -> Result<()> {
+        crate::working::relative(&NativePath::new(relative))?;
+        run_offline_write(
+            parent,
+            &[
+                "-c".into(),
+                "submodule.recurse=false".into(),
+                "-c".into(),
+                "fetch.recurseSubmodules=false".into(),
+                "submodule".into(),
+                "update".into(),
+                "--init".into(),
+                "--checkout".into(),
+                "--no-fetch".into(),
+                "--jobs=1".into(),
+                "--".into(),
+                relative.as_os_str().into(),
+            ],
+        )
+    }
+
+    pub fn acquire_retained_submodule_operation(
+        &self,
+        admin: &Path,
+    ) -> Result<crate::working::OperationLock> {
+        crate::working::OperationLock::acquire(admin.join("gitnova-operation.lock"))
+    }
+
     pub fn validate_submodule_source(&self, value: &str) -> Result<String> {
         crate::clone::validate_clone_source(value)
     }

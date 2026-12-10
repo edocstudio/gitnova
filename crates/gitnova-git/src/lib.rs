@@ -126,9 +126,14 @@ impl GitCli {
         input: Option<&[u8]>,
     ) -> Result<Output> {
         read_scope::check()?;
+        let inspection_args = if args.first() == Some(&OsStr::new("--work-tree=.")) {
+            &args[1..]
+        } else {
+            args
+        };
         if read_scope::active()
             && (!protocols.is_empty()
-                || !args.first().is_some_and(|a| {
+                || !inspection_args.first().is_some_and(|a| {
                     matches!(
                         a.to_str(),
                         Some(
@@ -159,7 +164,10 @@ impl GitCli {
         // Discover driver keys through config-only reads, then neutralize those
         // commands for every inspection (including nested Git invocations).
         let mut overrides = Vec::<OsString>::new();
-        let command = args.first().and_then(|arg| arg.to_str()).unwrap_or("");
+        let command = inspection_args
+            .first()
+            .and_then(|arg| arg.to_str())
+            .unwrap_or("");
         let metadata_only = matches!(
             command,
             "config"
