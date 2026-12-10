@@ -38,7 +38,7 @@ export interface RemoteBranch { remote: string; name: string; oid: string }
 export interface RemoteBranches { urls?: Record<string,string[]>; remotes: string[]; branches: RemoteBranch[] }
 export interface RemoteSwitchPreview { remote: string; remoteBranch: string; remoteOid: string; create: boolean; localOid: string | null; ahead: number; behind: number; switch: BranchSwitchPreview }
 
-export interface SubmoduleUpdatePreview { targetOid: string; remoteRef: string | null; changedPaths: NativePath[] | null; submodule: Submodule; mode: 'initialize' | 'restore' | 'remote'; url: string | null; sourceBase: string | null; parentStatus: RepoStatus; preservedBy: string[]; networkRequired: boolean; blockedReason: string | null; token: string }
+export interface SubmoduleUpdatePreview { targetOid: string; remoteRef: string | null; changedPaths: NativePath[] | null; submodule: Submodule; mode: 'initialize' | 'restore' | 'remote'; url: string | null; sourceBase: string | null; parentStatus: RepoStatus; preservedBy: string[]; networkRequired: boolean; recoverCached?: boolean; blockedReason: string | null; token: string }
 
 export interface GraphAction { kind: 'checkoutCommit' | 'createBranch' | 'createTag'; oid: string; name: string }
 export interface GraphActionPreview { action: GraphAction; switch: BranchSwitchPreview | null; token: string; blockedReason: string | null }

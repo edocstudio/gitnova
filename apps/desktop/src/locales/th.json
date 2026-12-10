@@ -1,4 +1,11 @@
 {
+  "Recover submodule": "กู้คืน submodule",
+  "Recover recorded version": "กู้คืน checkout ตาม commit ที่บันทึกไว้",
+  "Recreates the missing checkout from retained Git metadata without fetching. The recorded commit, local branches and parent staging are preserved.": "สร้าง checkout ที่หายจากข้อมูล Git เดิมโดยไม่ fetch และเก็บ commit, branch และ staging ของ parent ไว้",
+  "Cached module metadata needs inspection before recovery.": "ต้องตรวจ metadata เดิมก่อนกู้คืน",
+  "Cached module metadata belongs to another checkout.": "metadata เดิมเป็นของ checkout อื่น",
+  "Cached module metadata contains a different checkout revision. Inspect its local commits before recovery.": "metadata เดิมชี้ commit อื่น กรุณาตรวจ local commits ก่อนกู้คืน",
+  "Cached module metadata contains staged or hidden local work. Preserve it before recovery.": "metadata เดิมมีงานที่ stage หรือถูกซ่อนอยู่ กรุณาเก็บงานก่อนกู้คืน",
   "Registration removal staged": "อยู่ใน staging เพื่อลบ registration",
   "Return to {0}": "กลับไปที่ {0}",
   "Workspace repository": "Repository ใน workspace",
