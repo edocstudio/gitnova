@@ -1,4 +1,7 @@
 {
+  "Switching to this new submodule requires a clean local checkout at its recorded commit.": "ก่อนสลับ branch ต้องมี checkout ของ submodule ใหม่ที่ตรงกับ commit ที่บันทึกไว้และไม่มีงานค้าง",
+  "This directory has no file diff. If another branch records it as a submodule, select that branch to review the switch.": "ไดเรกทอรีนี้ไม่มี diff ระดับไฟล์ หาก branch อื่นบันทึกไว้เป็น submodule ให้เลือก branch นั้นเพื่อตรวจสอบก่อนสลับ",
+  "New submodule": "Submodule ใหม่",
   "Recover submodule": "กู้คืน submodule",
   "Recover recorded version": "กู้คืน checkout ตาม commit ที่บันทึกไว้",
   "Recreates the missing checkout from retained Git metadata without fetching. The recorded commit, local branches and parent staging are preserved.": "สร้าง checkout ที่หายจากข้อมูล Git เดิมโดยไม่ fetch และเก็บ commit, branch และ staging ของ parent ไว้",

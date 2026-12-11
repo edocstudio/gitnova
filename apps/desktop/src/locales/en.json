@@ -1,4 +1,7 @@
 {
+  "Switching to this new submodule requires a clean local checkout at its recorded commit.": "Switching to this new submodule requires a clean local checkout at its recorded commit.",
+  "This directory has no file diff. If another branch records it as a submodule, select that branch to review the switch.": "This directory has no file diff. If another branch records it as a submodule, select that branch to review the switch.",
+  "New submodule": "New submodule",
   "Recover submodule": "Recover submodule",
   "Recover recorded version": "Recover recorded version",
   "Recreates the missing checkout from retained Git metadata without fetching. The recorded commit, local branches and parent staging are preserved.": "Recreates the missing checkout from retained Git metadata without fetching. The recorded commit, local branches and parent staging are preserved.",

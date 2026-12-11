@@ -1,8 +1,20 @@
 # GitNova session handoff
 
-Updated: 2026-12-10 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
+Updated: 2026-12-11 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
 first. This checkpoint supplements the latest user request and live Git/process
 state. Communicate with this user in Thai.
+
+## Switching to a retained submodule checkout 1.25.2
+
+Branch `fix/switch-to-retained-submodule`, based on `0058788`. Branch review
+recognizes a clean nested checkout matching a newly added target gitlink.
+The parent switches non-recursively and retains the child. Other occupied
+paths, dirty or mismatched children, removals and replacements remain guarded.
+Working changes explains the directory in the diff dock and skips its file
+preview. Native branch integration tests passed (10), frontend tests passed
+(113), and the macOS release build passed. Installed Desktop 1.25.2 verified
+against the release binary, plist version, strict signature and embedded UI.
+The regression was exercised with disposable repositories.
 
 ## Retained submodule checkout recovery 1.25.1
 

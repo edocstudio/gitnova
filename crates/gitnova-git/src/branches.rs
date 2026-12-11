@@ -164,6 +164,7 @@ impl GitCli {
         }
         let mut files = vec![];
         let mut submodules = vec![];
+        let mut retained = std::collections::HashSet::new();
         if let Some(source) = &status.head {
             let raw = self
                 .read(
@@ -195,16 +196,30 @@ impl GitCli {
                     return Err(AppError::new("git_parse", "Invalid branch diff record"));
                 }
                 if parts[0] == ":160000" || parts[1] == "160000" {
-                    if parts[0] != ":160000" || parts[1] != "160000" {
+                    let added = parts[0] == ":000000" && parts[1] == "160000";
+                    if !added && (parts[0] != ":160000" || parts[1] != "160000") {
                         blocked_reason=Some("This branch adds, removes or replaces a submodule. Review that repository layout change with Git before switching.".into());
                     } else {
                         let relative = path_from_bytes(name.to_vec())?;
                         let child = path.join(&relative);
-                        let child_status = if child.join(".git").exists() {
+                        let child_status = if child.join(".git").exists()
+                            && (!added
+                                || child.canonicalize()? == path.canonicalize()?.join(&relative))
+                        {
                             Some(self.status(&child)?)
                         } else {
                             None
                         };
+                        if added {
+                            if child_status
+                                .as_ref()
+                                .is_some_and(|s| !s.dirty && s.head.as_deref() == Some(parts[3]))
+                            {
+                                retained.insert(relative.clone());
+                            } else {
+                                blocked_reason = Some("Switching to this new submodule requires a clean local checkout at its recorded commit.".into());
+                            }
+                        }
                         if child_status.as_ref().is_some_and(|s| s.dirty) {
                             blocked_reason = Some(format!("Submodule {} contains uncommitted work. Preserve it before switching.", relative.display()));
                         }
@@ -234,6 +249,13 @@ impl GitCli {
             let mut disjoint = allow_disjoint_work;
             for changed in &changes.files {
                 let dirty = changed.path.to_path()?;
+                if allow_disjoint_work
+                    && changed.index_status == "?"
+                    && changed.worktree_status == "?"
+                    && retained.contains(&dirty)
+                {
+                    continue;
+                }
                 // Renames and unsupported entries need a separate review; never
                 // infer safety from an incomplete source-path representation.
                 if changed.blocked_reason.is_some()
