@@ -743,3 +743,91 @@ fn auto_fetch_prefers_upstream_remote_and_skips_repositories_without_remotes() {
     git(&f.repo, &["remote", "remove", "company"]);
     assert!(f.app.auto_fetch(&f.id).unwrap().is_none());
 }
+
+#[test]
+fn pull_and_remote_checkout_fast_forward_over_matching_retained_child() {
+    for direct_pull in [true, false] {
+        let f = fixture();
+        let child_source = f._dir.path().join("source");
+        fs::create_dir(&child_source).unwrap();
+        git(&child_source, &["init", "-b", "main"]);
+        let child_oid = commit(&child_source, "child.txt", "recorded child");
+        git(
+            &f.writer,
+            &[
+                "-c",
+                "protocol.file.allow=always",
+                "submodule",
+                "add",
+                child_source.to_str().unwrap(),
+                "dpfunction",
+            ],
+        );
+        git(&f.writer, &["commit", "-m", "Register child"]);
+        fetch(&f, Some("main"));
+        git(&f.repo, &["switch", "-c", "release", "origin/main"]);
+        git(
+            &f.repo,
+            &[
+                "-c",
+                "protocol.file.allow=always",
+                "submodule",
+                "update",
+                "--init",
+            ],
+        );
+        let receipt = if direct_pull {
+            git(&f.repo, &["switch", "--no-recurse-submodules", "main"]);
+            assert_eq!(git(&f.repo, &["status", "--porcelain"]), "?? dpfunction/");
+            let review = f.app.preview_pull_current(&f.id).unwrap();
+            assert!(
+                review.switch.blocked_reason.is_none(),
+                "{:?}",
+                review.switch.blocked_reason
+            );
+            for draft in ["dpfunction/draft", "parent-draft"] {
+                let path = f.repo.join(draft);
+                fs::write(&path, "preserve").unwrap();
+                assert!(f
+                    .app
+                    .preview_pull_current(&f.id)
+                    .unwrap()
+                    .switch
+                    .blocked_reason
+                    .is_some());
+                assert_ne!(
+                    f.app
+                        .pull_current(&f.id, &review.switch.token)
+                        .unwrap()
+                        .status,
+                    "succeeded"
+                );
+                assert_eq!(fs::read_to_string(&path).unwrap(), "preserve");
+                fs::remove_file(path).unwrap();
+            }
+            let fresh = f.app.preview_pull_current(&f.id).unwrap();
+            f.app.pull_current(&f.id, &fresh.switch.token).unwrap()
+        } else {
+            let review = f
+                .app
+                .preview_remote_switch(&f.id, "origin", "main")
+                .unwrap();
+            assert!(review.switch.blocked_reason.is_none());
+            f.app
+                .switch_remote_branch(&f.id, "origin", "main", &review.switch.token)
+                .unwrap()
+        };
+        assert_eq!(receipt.status, "succeeded", "{}", receipt.summary);
+        assert_eq!(git(&f.repo, &["branch", "--show-current"]), "main");
+        assert_eq!(
+            git(&f.repo, &["rev-parse", "HEAD"]),
+            git(&f.writer, &["rev-parse", "HEAD"])
+        );
+        assert_eq!(
+            git(&f.repo.join("dpfunction"), &["rev-parse", "HEAD"]),
+            child_oid
+        );
+        assert!(git(&f.repo, &["status", "--porcelain"]).is_empty());
+        assert!(git(&f.repo, &["stash", "list"]).is_empty());
+    }
+}

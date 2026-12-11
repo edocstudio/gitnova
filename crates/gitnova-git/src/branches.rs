@@ -246,10 +246,12 @@ impl GitCli {
         }
         if blocked_reason.is_none() && status.dirty && !self.only_clean_gitlink_mismatches(path)? {
             let changes = self.working_changes(path)?;
-            let mut disjoint = allow_disjoint_work;
+            let mut disjoint = true;
             for changed in &changes.files {
                 let dirty = changed.path.to_path()?;
-                if allow_disjoint_work
+                // Pull rechecks the checked-out branch before fast-forwarding.
+                // A verified incoming gitlink accounts for this entire untracked entry.
+                if (allow_disjoint_work || target.current)
                     && changed.index_status == "?"
                     && changed.worktree_status == "?"
                     && retained.contains(&dirty)
@@ -258,7 +260,8 @@ impl GitCli {
                 }
                 // Renames and unsupported entries need a separate review; never
                 // infer safety from an incomplete source-path representation.
-                if changed.blocked_reason.is_some()
+                if !allow_disjoint_work
+                    || changed.blocked_reason.is_some()
                     || matches!(changed.index_status.as_str(), "R" | "C" | "U")
                     || matches!(changed.worktree_status.as_str(), "R" | "C" | "U")
                 {

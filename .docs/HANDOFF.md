@@ -4,6 +4,16 @@ Updated: 2026-12-11 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
 first. This checkpoint supplements the latest user request and live Git/process
 state. Communicate with this user in Thai.
 
+## Pull over a retained submodule checkout 1.25.3
+
+Follow-up on `fix/switch-to-retained-submodule` from `ce84553`. Direct Pull
+and the post-checkout fast-forward review accept the verified untracked child
+on the checked-out branch. Other parent edits and dirty children still block
+Pull. Real-Git branch and remote suites passed (10 + 17), covering both entry
+points, stale reviews, child preservation and absence of a stash. macOS
+release built and Desktop 1.25.3 passed version, signature, executable
+comparison and embedded UI checks. All write tests used disposable repositories.
+
 ## Switching to a retained submodule checkout 1.25.2
 
 Branch `fix/switch-to-retained-submodule`, based on `0058788`. Branch review
