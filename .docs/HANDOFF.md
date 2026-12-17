@@ -1,8 +1,19 @@
 # GitNova session handoff
 
-Updated: 2026-12-11 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
+Updated: 2026-12-17 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
 first. This checkpoint supplements the latest user request and live Git/process
 state. Communicate with this user in Thai.
+
+## Case collisions in Fetch 1.25.4
+
+Branch `fix/fetch-case-collisions` from `2ba58ff`. On case-insensitive
+filesystems, full and background fetch exclude conflicting remote head
+spellings before atomic updates. Existing tracking spelling wins, otherwise
+the first sorted name wins. Explicit conflicting fetch reports both names.
+All 18 remotes tests passed with disposable repositories, including a packed
+and loose case pair. Release build and Desktop installation verified via
+plist, binary comparison, strict signature and embedded UI. The affected
+private checkout was inspected read-only.
 
 ## Pull over a retained submodule checkout 1.25.3
 

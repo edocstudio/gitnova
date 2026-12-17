@@ -831,3 +831,41 @@ fn pull_and_remote_checkout_fast_forward_over_matching_retained_child() {
         assert!(git(&f.repo, &["stash", "list"]).is_empty());
     }
 }
+
+#[test]
+fn fetch_preserves_existing_case_and_updates_unrelated_heads() {
+    let f = fixture();
+    let old = git(&f.writer, &["rev-parse", "HEAD"]);
+    git(&f.writer, &["branch", "data_v3"]);
+    fetch(&f, None);
+    let lower = commit(&f.writer, "file.txt", "lower");
+    git(&f.writer, &["branch", "-f", "data_v3", &lower]);
+    // Packed refs can advertise both spellings even on a case-insensitive Mac.
+    git(&f.writer, &["pack-refs", "--all"]);
+    git(&f.writer, &["branch", "data_V3", &old]);
+    let main = commit(&f.writer, "file.txt", "main update");
+    assert_eq!(
+        git(&f.writer, &["branch", "--list", "data*"])
+            .lines()
+            .count(),
+        2
+    );
+    fetch(&f, None);
+    assert_eq!(git(&f.repo, &["rev-parse", "origin/data_v3"]), lower);
+    assert_eq!(git(&f.repo, &["rev-parse", "origin/main"]), main);
+    if f.repo.join(".git/head").exists() {
+        let receipt = f
+            .app
+            .fetch_remote(&f.id, "origin", Some("data_V3"))
+            .unwrap();
+        assert_eq!(receipt.status, "failed");
+        assert!(receipt.summary.contains("data_v3"));
+    } else {
+        assert_eq!(git(&f.repo, &["rev-parse", "origin/data_V3"]), old);
+    }
+    let latest = commit(&f.writer, "file.txt", "auto update");
+    assert!(f.app.auto_fetch(&f.id).unwrap().is_some());
+    assert_eq!(git(&f.repo, &["rev-parse", "origin/main"]), latest);
+    assert_eq!(git(&f.repo, &["rev-parse", "origin/data_v3"]), lower);
+    assert_eq!(git(&f.repo, &["rev-parse", "HEAD"]), old);
+}
