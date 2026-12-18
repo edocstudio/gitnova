@@ -5,8 +5,8 @@
   "features": [
     "gitnova-desktop/custom-protocol"
   ],
-  "cargoLockSha256": "79c434c83844c528671bcf86e6522aad4cba5e68d1829141661748295889f46f",
-  "npmLockSha256": "f5ee6a8fb6c36bb9571d3c350d8b4850a8e98eb389b19741515ee3a17253914d",
+  "cargoLockSha256": "a20d423d09248cbe04235fc6225c5ed29451231006079298d2e26bd3af76651a",
+  "npmLockSha256": "be4a19d0f18c846122d5551d089f0c868cf1aa14348422eaf97b9cae9b1b1c20",
   "auditComplete": false,
   "components": [
     {
@@ -2963,6 +2963,43 @@
       ]
     },
     {
+      "id": "cargo:notify-types@2.3.1",
+      "ecosystem": "cargo",
+      "name": "notify-types",
+      "version": "2.3.1",
+      "declaredLicense": "MIT OR Apache-2.0",
+      "sourcePresent": true,
+      "classification": "resolved graph including runtime/build/development; actual binary contribution not classified",
+      "licenseFiles": [
+        {
+          "path": "LICENSE-APACHE",
+          "bytes": 10839,
+          "sha256": "b5b413d7421d728c14f33d78198d6e255a0018beef717d78c4c3f6188be3dfb4"
+        },
+        {
+          "path": "LICENSE-MIT",
+          "bytes": 1063,
+          "sha256": "b63e167d61ced1d872a588c5ac764b0dda477d62209dc4f6b6bfea5517d0a24c"
+        }
+      ]
+    },
+    {
+      "id": "cargo:notify@8.2.2",
+      "ecosystem": "cargo",
+      "name": "notify",
+      "version": "8.2.2",
+      "declaredLicense": "CC0-1.0",
+      "sourcePresent": true,
+      "classification": "resolved graph including runtime/build/development; actual binary contribution not classified",
+      "licenseFiles": [
+        {
+          "path": "LICENSE-CC0",
+          "bytes": 7007,
+          "sha256": "e0456cbab4f7b5e7203e678faff37eadbdfef02e822db3b7a52a1dd9d3dc514a"
+        }
+      ]
+    },
+    {
       "id": "cargo:num-conv@0.2.2",
       "ecosystem": "cargo",
       "name": "num-conv",
@@ -3028,6 +3065,16 @@
       "id": "cargo:objc2-core-graphics@0.3.2",
       "ecosystem": "cargo",
       "name": "objc2-core-graphics",
+      "version": "0.3.2",
+      "declaredLicense": "Zlib OR Apache-2.0 OR MIT",
+      "sourcePresent": true,
+      "classification": "resolved graph including runtime/build/development; actual binary contribution not classified",
+      "licenseFiles": []
+    },
+    {
+      "id": "cargo:objc2-core-services@0.3.2",
+      "ecosystem": "cargo",
+      "name": "objc2-core-services",
       "version": "0.3.2",
       "declaredLicense": "Zlib OR Apache-2.0 OR MIT",
       "sourcePresent": true,
@@ -8299,6 +8346,10 @@
     },
     {
       "component": "cargo:objc2-core-graphics@0.3.2",
+      "reason": "Missing license declaration or collected license text; manual review required."
+    },
+    {
+      "component": "cargo:objc2-core-services@0.3.2",
       "reason": "Missing license declaration or collected license text; manual review required."
     },
     {

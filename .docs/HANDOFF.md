@@ -4,6 +4,23 @@ Updated: 2026-12-18 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
 first. This checkpoint supplements the latest user request and live Git/process
 state. Communicate with this user in Thai.
 
+## Faster history and background refresh 1.27.0
+
+Branch `perf/history-refresh-branches` from `0f8c062`. Graph and tracking
+reuse observed refs. Large branch-only graphs traverse distinct tips with
+a final fingerprint check. Tags and custom refs retain native traversal.
+The active checkout uses coalesced file events with a 30-second safety poll
+and 5-second fallback. Large branch pickers render a window of rows.
+Three-sample debug bridge medians with 1,000 local and 1,000 remote refs
+sharing a tip in a disposable checkout went from 2,044 to 1,247 ms for
+the graph and 1,229 to 1,151 ms for snapshots. The graph reduction was
+39% against a 50% goal. Branch list reads did not improve. At 400 branches
+per tab, the picker mounted fewer than 30 buttons and found the last item.
+Native watcher, 8 read optimization and 18 remotes tests passed, plus
+frontend unit tests, TypeScript and three real-Git Playwright cases.
+Desktop 1.27.0 verified via plist, binary comparison, signature and embedded UI.
+Local ad-hoc build only. Hosted distribution and battery usage were not tested.
+
 ## Multi-select branch deletion 1.26.0
 
 On `feat/bulk-branch-delete` from `6f196d0`. Branch picker opens a scoped

@@ -3472,3 +3472,22 @@ test('bulk branch deletion reviews local and remote scope and preserves work', a
   expect(git(repo, ['branch','--show-current'])).toBe('main');
   expect(git(repo, ['diff','--','file.txt'])).toContain('uncommitted work stays');
 });
+
+test('large branch picker renders a window and filters all branch names', async ({page}) => {
+  const {repo, tip} = await managementFixture(page, 'large-picker');
+  const updates = Array.from({length: 400}, (_, i) =>
+    ['heads', 'remotes/origin'].map(prefix => `create refs/${prefix}/topic-${i} ${tip}\n`).join('')).join('');
+  execFileSync('git', ['-C', repo, 'update-ref', '--stdin'], {input: updates});
+  await page.getByRole('button', {name:'Switch branch', exact:true}).click();
+  const picker = page.locator('#branch-picker');
+  const input = picker.getByLabel('Find branch');
+  for (const remote of [false, true]) {
+    if (remote) await picker.locator('.branch-scopes button').last().click();
+    await expect(picker.locator('.virtual-change-list')).toBeVisible();
+    expect(await picker.locator('.branch-window button').count()).toBeLessThan(30);
+    await input.fill('topic-399');
+    await expect(picker.locator('.branch-window button')).toHaveCount(1);
+    await expect(picker.locator('.branch-window strong')).toHaveText('topic-399');
+    await input.clear();
+  }
+});

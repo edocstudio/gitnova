@@ -31,6 +31,14 @@ impl GitCli {
     /// Display-only fallback for the current untracked branch, as requested by
     /// the product. Keep branch_tracking unchanged for all write previews.
     pub fn branch_display_tracking(&self, path: &std::path::Path) -> Result<Vec<BranchTracking>> {
+        self.tracking_from_observation(path, None)
+    }
+
+    pub fn tracking_from_observation(
+        &self,
+        path: &std::path::Path,
+        listing: Option<&str>,
+    ) -> Result<Vec<BranchTracking>> {
         let mut rows = self.branch_tracking(path)?;
         if !rows.iter().any(|row| row.state == "noUpstream") {
             return Ok(rows);
@@ -49,19 +57,26 @@ impl GitCli {
                 // even when the user deliberately did not configure an upstream.
                 let published = format!("refs/remotes/origin/{}", row.branch);
                 let references = [published.as_str(), "refs/remotes/origin/main"];
-                let refs = self.text(
-                    path,
-                    &[
-                        "for-each-ref",
-                        "--format=%(refname)%00%(objectname)",
-                        references[0],
-                        references[1],
-                    ],
-                )?;
+                let fallback;
+                let refs = match listing {
+                    Some(raw) => raw,
+                    None => {
+                        fallback = self.text(
+                            path,
+                            &[
+                                "for-each-ref",
+                                "--format=%(objectname) %(refname)",
+                                references[0],
+                                references[1],
+                            ],
+                        )?;
+                        &fallback
+                    }
+                };
                 if let Some((reference, oid)) = references.iter().find_map(|reference| {
                     refs.lines()
-                        .filter_map(|line| line.split_once('\0'))
-                        .find_map(|(name, oid)| (name == *reference).then_some((*reference, oid)))
+                        .filter_map(|line| line.split_once(' '))
+                        .find_map(|(oid, name)| (name == *reference).then_some((*reference, oid)))
                 }) {
                     crate::validate_oid(oid)?;
                     let raw = self.text(

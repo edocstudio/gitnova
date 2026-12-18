@@ -1,9 +1,10 @@
+import { VirtualFileRows } from './VirtualFileRows';
 import { BranchDeletion } from './BranchDeletion';
 import {WorkPreparation, needsWorkPreparation} from './WorkPreparation';
 import { t } from './i18n';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, errorMessage } from './api';
-import type { BranchTracking, BranchSwitchPreview, LocalBranch, OperationReceipt, RemoteBranches, RemoteSwitchPreview, RepoStatus } from './contracts';
+import type { BranchTracking, BranchSwitchPreview, LocalBranch, RemoteBranch, OperationReceipt, RemoteBranches, RemoteSwitchPreview, RepoStatus } from './contracts';
 import { Icon } from './Icons';
 import { BranchTrackingBadge } from './BranchTrackingBadge';
 export function BranchSwitcher({ repository, tracking = [], membershipId, status, blocked = false, contextActive = false, onBusyChange, onSwitched }: { repository: string; tracking?: BranchTracking[]; membershipId: string; blocked?: boolean; contextActive?: boolean; status: RepoStatus | undefined; onBusyChange: (busy: boolean) => void; onSwitched: (receipt: OperationReceipt) => Promise<void> }) {
@@ -55,10 +56,22 @@ export function BranchSwitcher({ repository, tracking = [], membershipId, status
     finally { inFlight.current = false; setWriting(false); setPhase(''); onBusyChange(false); }
   };
   const changeScope = (next: 'local' | 'remote') => { request.current++; setScope(next); setPreview(null); setRemotePreview(null); setReceipt(null); setError(''); setLoading(false); input.current?.focus(); };
-  const matches = (name: string) => name.toLowerCase().includes(query.toLowerCase());
+  const byBranch = useMemo(() => new Map(tracking.map(item => [item.branch, item])), [tracking]);
+  const search = query.toLowerCase();
+  const localMatches = useMemo(() => search ? branches.filter(branch => branch.name.toLowerCase().includes(search)) : branches, [branches, search]);
+  const remoteMatches = useMemo(() => {
+    const groups = new Map<string, RemoteBranch[]>();
+    for (const branch of remotes.branches) {
+      if (search && !(branch.remote + '/' + branch.name).toLowerCase().includes(search)) continue;
+      const group = groups.get(branch.remote);
+      if (group) group.push(branch);
+      else groups.set(branch.remote, [branch]);
+    }
+    return groups;
+  }, [remotes, search]);
   const action = t(remotePreview ? remotePreview.create ? 'Create & open {0}' : 'Open & pull {0}' : 'Switch to {0}', [preview?.branch]);
   return <div className="branch-switcher" ref={root}>
-    <button className="branch-current" aria-label={t("Switch branch")} aria-expanded={open} aria-controls="branch-picker" disabled={!status || status.bare || writing || blocked} title={receipt?.summary ? t(receipt.summary) : t("Open a local or remote branch")} onClick={() => { if (!open) setLoading(true); setOpen(!open); }}><Icon name="branch" size={15} /><span>{status?.branch ?? (status?.head ? t('Detached {0}', [status.head.slice(0, 8)]) : t('Reading…'))}</span>{status?.branch && <BranchTrackingBadge value={tracking.find(item => item.branch === status.branch)} oid={status.head}/>}<Icon name="chevron" size={13} /></button>
+    <button className="branch-current" aria-label={t("Switch branch")} aria-expanded={open} aria-controls="branch-picker" disabled={!status || status.bare || writing || blocked} title={receipt?.summary ? t(receipt.summary) : t("Open a local or remote branch")} onClick={() => { if (!open) setLoading(true); setOpen(!open); }}><Icon name="branch" size={15} /><span>{status?.branch ?? (status?.head ? t('Detached {0}', [status.head.slice(0, 8)]) : t('Reading…'))}</span>{status?.branch && <BranchTrackingBadge value={byBranch.get(status.branch)} oid={status.head}/>}<Icon name="chevron" size={13} /></button>
     <span className="visually-hidden" role="status">{receipt?.summary ? t(receipt.summary) : ''}</span>
     {deleting && <BranchDeletion repository={repository} membershipId={membershipId} remote={scope === 'remote'}
       branches={scope === 'remote' ? remotes.branches : branches} blocked={blocked} onBusyChange={onBusyChange}
@@ -70,8 +83,36 @@ export function BranchSwitcher({ repository, tracking = [], membershipId, status
       <div className="branch-scopes" role="group" aria-label={t("Branch scope")}><button aria-pressed={scope === 'local'} disabled={loading || writing || blocked} onClick={() => changeScope('local')}>{t("Local")} <span>{branches.length}</span></button><button aria-pressed={scope === 'remote'} disabled={loading || writing || blocked} onClick={() => changeScope('remote')}>{t("Remotes")} <span>{remotes.branches.length}</span></button></div>
       <input ref={input} aria-label={t("Find branch")} placeholder={scope === 'local' ? t("Find a local branch…") : t("Find a remote branch…")} value={query} onChange={event => setQuery(event.target.value)} disabled={loading || writing || blocked} />
       <div className="branch-options">
-        {scope === 'local' ? <>{branches.filter(branch => matches(branch.name)).map(branch => <button key={branch.name} aria-label={t("Select branch {0}", [branch.name])} aria-pressed={!remotePreview && preview?.branch === branch.name} disabled={branch.current || loading || writing || blocked} onClick={() => void choose(branch.name)}><Icon name="branch" size={15} /><span><strong>{branch.name}</strong><small>{branch.current ? t("Current branch") : branch.checkedOutAt ? t("In use: {0}", [branch.checkedOutAt.display]) : branch.oid.slice(0, 8)}</small></span><BranchTrackingBadge value={tracking.find(item => item.branch === branch.name)} oid={branch.oid}/>{branch.current && <Icon name="check" size={15} />}</button>)}{!loading && !branches.some(branch => matches(branch.name)) && <p className="hint">{branches.length ? t("No matching local branches.") : t("No committed local branches yet.")}</p>}</> : <>
-          {remotes.remotes.map(remote => <div className="remote-group" key={remote}><div className="remote-group-heading"><span><Icon name="remote" size={13} />{remote}</span><button aria-label={t("Fetch branches from {0}", [remote])} disabled={loading || writing || blocked} onClick={() => void fetchLatest(remote, null)}><Icon name="refresh" size={12} />{t("Fetch")}</button></div>{remotes.branches.filter(branch => branch.remote === remote && matches(`${remote}/${branch.name}`)).map(branch => <button key={branch.name} aria-label={t("Open remote {0}/{1}", [remote, branch.name])} title={t("Fetch the latest revision, then review its local branch")} disabled={loading || writing || blocked} aria-pressed={remotePreview?.remote === remote && remotePreview.remoteBranch === branch.name} onClick={() => void fetchLatest(remote, branch.name)}><Icon name="branch" size={15} /><span><strong>{branch.name}</strong><small>{branch.oid.slice(0, 8)} {t("· fetch & open locally")}</small></span><Icon name="arrow" size={13} /></button>)}{!remotes.branches.some(branch => branch.remote === remote && matches(`${remote}/${branch.name}`)) && <p className="hint">{query ? t("No matching remote branches.") : t("Fetch to discover branches.")}</p>}</div>)}{!remotes.remotes.length && <p className="hint">{t("No remotes configured. Add a remote with Git to connect this repository.")}</p>}
+        {scope === 'local' ? <VirtualFileRows items={localMatches} itemKey={branch => branch.name}
+          className="branch-window" rowHeight={54} selection={preview?.branch ?? null}
+          empty={!loading && <p className="hint">{branches.length ? t("No matching local branches.") : t("No committed local branches yet.")}</p>}>
+          {branch => <button key={branch.name} aria-label={t("Select branch {0}", [branch.name])} title={branch.name}
+            aria-pressed={!remotePreview && preview?.branch === branch.name} disabled={branch.current || loading || writing || blocked}
+            onClick={() => void choose(branch.name)}>
+            <Icon name="branch" size={15} />
+            <span><strong>{branch.name}</strong><small>{branch.current ? t("Current branch") : branch.checkedOutAt ? t("In use: {0}", [branch.checkedOutAt.display]) : branch.oid.slice(0, 8)}</small></span>
+            <BranchTrackingBadge value={byBranch.get(branch.name)} oid={branch.oid}/>
+            {branch.current && <Icon name="check" size={15} />}
+          </button>}
+        </VirtualFileRows> : <>
+          {remotes.remotes.map(remote => <div className="remote-group" key={remote}>
+            <div className="remote-group-heading"><span><Icon name="remote" size={13} />{remote}</span>
+              <button aria-label={t("Fetch branches from {0}", [remote])} disabled={loading || writing || blocked} onClick={() => void fetchLatest(remote, null)}>
+                <Icon name="refresh" size={12} />{t("Fetch")}
+              </button>
+            </div>
+            <VirtualFileRows items={remoteMatches.get(remote) ?? []} itemKey={branch => branch.name}
+              className="branch-window" rowHeight={54} selection={remotePreview?.remote === remote ? remotePreview.remoteBranch : null}
+              empty={<p className="hint">{query ? t("No matching remote branches.") : t("Fetch to discover branches.")}</p>}>
+              {branch => <button key={branch.name} aria-label={t("Open remote {0}/{1}", [remote, branch.name])}
+                title={branch.name + ' · ' + t("Fetch the latest revision, then review its local branch")}
+                disabled={loading || writing || blocked} aria-pressed={remotePreview?.remote === remote && remotePreview.remoteBranch === branch.name}
+                onClick={() => void fetchLatest(remote, branch.name)}>
+                <Icon name="branch" size={15} /><span><strong>{branch.name}</strong><small>{branch.oid.slice(0, 8)} {t("· fetch & open locally")}</small></span><Icon name="arrow" size={13} />
+              </button>}
+            </VirtualFileRows>
+          </div>)}
+          {!remotes.remotes.length && <p className="hint">{t("No remotes configured. Add a remote with Git to connect this repository.")}</p>}
         </>}
       </div>
       {scope === 'remote' && !preview && !writing && <p className="hint">{t("Choose a branch to fetch its latest revision and open it locally. Git uses your configured credentials or SSH agent.")}</p>}

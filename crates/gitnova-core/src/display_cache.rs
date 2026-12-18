@@ -49,17 +49,22 @@ impl Application {
         fingerprint: &str,
     ) -> Result<Vec<BranchTracking>> {
         let key = self.git.tracking_display_key(path, fingerprint)?;
-        self.display_tracking_with_key(path, key)
+        self.display_tracking_with_key(path, key, None)
     }
     pub(super) fn display_tracking_with_key(
         &self,
         path: &Path,
         key: String,
+        listing: Option<&str>,
     ) -> Result<Vec<BranchTracking>> {
         let rows = self
             .tracking_cache
             .0
-            .try_get_with(key, || self.git.branch_display_tracking(path).map(Arc::new))
+            .try_get_with(key, || {
+                self.git
+                    .tracking_from_observation(path, listing)
+                    .map(Arc::new)
+            })
             .map_err(|e| (*e).clone())?;
         self.tracking_cache.0.run_pending_tasks();
         Ok((*rows).clone())

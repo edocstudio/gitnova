@@ -214,3 +214,48 @@ fn shared_graph_keys_match_uncached_keys_and_shallow_changes_expire_cursors() {
     );
     assert_eq!(app.graph(&id, None).unwrap().rows.len(), 1);
 }
+
+#[test]
+fn large_graph_matches_git_traversal_and_keeps_tag_objects() {
+    use gitnova_git::RefReader;
+    let (_dir, app, id, root) = fixture();
+    let cli = gitnova_git::GitCli;
+    let mut refs = String::new();
+    let base = git(&root, &["rev-parse", "HEAD"]);
+    for i in 0..120 {
+        refs.push_str(&format!("create refs/heads/topic{i} {base}\n"));
+    }
+    use std::io::Write;
+    let mut update = Command::new("git")
+        .arg("-C")
+        .arg(&root)
+        .args(["update-ref", "--stdin"])
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    update
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(refs.as_bytes())
+        .unwrap();
+    assert!(update.wait().unwrap().success());
+    git(&root, &["commit", "--allow-empty", "-m", "new"]);
+    for tagged in [false, true] {
+        if tagged {
+            git(&root, &["tag", "-a", "release", "-m", "tag"]);
+        }
+        let page = app.graph(&id, None).unwrap();
+        assert_eq!(
+            serde_json::to_value(page.refs).unwrap(),
+            serde_json::to_value(cli.refs(&root).unwrap()).unwrap()
+        );
+        assert_eq!(
+            page.rows
+                .into_iter()
+                .map(|row| row.commit.oid)
+                .collect::<Vec<_>>(),
+            cli.history_oids(&root, 100).unwrap()
+        );
+    }
+}
