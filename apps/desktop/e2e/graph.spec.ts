@@ -3441,3 +3441,34 @@ test('retained submodule recovery works from Working changes and Initialize all 
   expect(git(repo,['status','--porcelain'])).toBe('');
   expect(readFileSync(join(repo,'.git/index'))).toEqual(index);
 });
+
+test('bulk branch deletion reviews local and remote scope and preserves work', async ({ page }) => {
+  test.setTimeout(180000);
+  const {repo, bare, tip} = await managementFixture(page, 'bulk-delete');
+  git(bare, ['symbolic-ref', 'HEAD', 'refs/heads/main']);
+  git(repo, ['push', 'origin', 'feature/manage', 'spare']);
+  for (const remote of [false, true]) {
+    await page.getByRole('button', {name:'Switch branch', exact:true}).click();
+    if (remote) await page.locator('.branch-scopes button').last().click();
+    await page.getByRole('button', {name:'Delete branches…'}).click();
+    const dialog = page.getByRole('dialog', {name:remote ? 'Delete remote branches' : 'Delete local branches'});
+    if (!remote) await expect(dialog.getByLabel('main', {exact:true})).toBeDisabled();
+    const names = ['feature/manage', 'spare'];
+    for (const name of names) await dialog.getByLabel((remote ? 'origin/' : '') + name, {exact:true}).check();
+    if (remote) await dialog.getByLabel('origin/main', {exact:true}).check();
+    await dialog.getByText(remote ? 'Review selected (3)' : 'Review selected (2)').click();
+    await expect(dialog.getByText('Delete 2 branches')).toBeEnabled({timeout:45000});
+    const refs = await dialog.locator('.recovery-ref').allTextContents();
+    expect(refs).toHaveLength(2);
+    expect(git(bare, ['rev-parse', 'spare'])).toBe(tip);
+    await dialog.getByText('Delete 2 branches').click();
+    await expect(dialog.getByRole('progressbar')).toBeVisible();
+    await expect(dialog.getByText(remote ? 'Deleted 2 of 3 selected' : 'Deleted 2 of 2 selected')).toBeVisible({timeout:60000});
+    expect(git(bare, ['rev-parse', 'main'])).toBe(git(repo, ['rev-parse', 'main']));
+    for (const ref of refs) expect(git(repo, ['rev-parse', ref])).toBe(tip);
+    for (const name of names) expect(git(remote ? bare : repo, ['branch', '--list', name])).toBe('');
+    await dialog.getByText('Close', {exact:true}).click();
+  }
+  expect(git(repo, ['branch','--show-current'])).toBe('main');
+  expect(git(repo, ['diff','--','file.txt'])).toContain('uncommitted work stays');
+});

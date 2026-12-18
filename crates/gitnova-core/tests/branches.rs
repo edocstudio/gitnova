@@ -384,3 +384,64 @@ fn disjoint_work_is_carried_across_local_switch_without_stash() {
         "overlapping edit\n"
     );
 }
+
+#[test]
+fn switching_to_registered_submodule_reuses_matching_untracked_checkout() {
+    let (_directory, app, repo, id) = setup();
+    git(&repo, &["switch", "feature"]);
+    git(
+        &repo,
+        &[
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "add",
+            repo.to_str().unwrap(),
+            "dpfunction",
+        ],
+    );
+    git(&repo, &["commit", "-m", "Add submodule"]);
+    let child = repo.join("dpfunction");
+    let recorded = git(&child, &["rev-parse", "HEAD"]);
+    git(&repo, &["switch", "--no-recurse-submodules", "main"]);
+    assert_eq!(git(&repo, &["status", "--porcelain"]), "?? dpfunction/");
+    let preview = app.preview_branch_switch(&id, "feature").unwrap();
+    assert!(
+        preview.blocked_reason.is_none(),
+        "{:?}",
+        preview.blocked_reason
+    );
+    assert_eq!(
+        preview.submodules[0].checked_out_oid.as_ref(),
+        Some(&recorded)
+    );
+    fs::write(child.join("draft"), "child work").unwrap();
+    assert!(app
+        .preview_branch_switch(&id, "feature")
+        .unwrap()
+        .blocked_reason
+        .is_some());
+    assert_ne!(
+        app.switch_branch(&id, "feature", &preview.token)
+            .unwrap()
+            .status,
+        "succeeded"
+    );
+    assert_eq!(
+        fs::read_to_string(child.join("draft")).unwrap(),
+        "child work"
+    );
+    fs::remove_file(child.join("draft")).unwrap();
+    git(&child, &["switch", "--detach", "HEAD^"]);
+    assert!(app
+        .preview_branch_switch(&id, "feature")
+        .unwrap()
+        .blocked_reason
+        .is_some());
+    git(&child, &["switch", "--detach", &recorded]);
+    let preview = app.preview_branch_switch(&id, "feature").unwrap();
+    let receipt = app.switch_branch(&id, "feature", &preview.token).unwrap();
+    assert_eq!(receipt.status, "succeeded", "{}", receipt.summary);
+    assert_eq!(git(&child, &["rev-parse", "HEAD"]), recorded);
+    assert!(git(&repo, &["status", "--porcelain"]).is_empty());
+}

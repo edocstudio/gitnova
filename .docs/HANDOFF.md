@@ -1,8 +1,53 @@
 # GitNova session handoff
 
-Updated: 2026-12-10 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
+Updated: 2026-12-18 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
 first. This checkpoint supplements the latest user request and live Git/process
 state. Communicate with this user in Thai.
+
+## Multi-select branch deletion 1.26.0
+
+On `feat/bulk-branch-delete` from `6f196d0`. Branch picker opens a scoped
+local or remote deletion dialog. One confirmation runs reviewed operations
+sequentially with progress, per-row outcomes and recovery refs. Subsequent
+local previews revalidate the pinned action after branch list changes.
+Browser test with real Rust core and temporary Git repositories passed for
+local and remote batches, protected default, working changes and recovery.
+113 frontend tests, TypeScript and macOS release passed. Desktop 1.26.0
+verified via plist, signature, executable comparison and embedded UI.
+Live hosted deletion was outside the test fixture.
+
+## Case collisions in Fetch 1.25.4
+
+Branch `fix/fetch-case-collisions` from `2ba58ff`. On case-insensitive
+filesystems, full and background fetch exclude conflicting remote head
+spellings before atomic updates. Existing tracking spelling wins, otherwise
+the first sorted name wins. Explicit conflicting fetch reports both names.
+All 18 remotes tests passed with disposable repositories, including a packed
+and loose case pair. Release build and Desktop installation verified via
+plist, binary comparison, strict signature and embedded UI. The affected
+private checkout was inspected read-only.
+
+## Pull over a retained submodule checkout 1.25.3
+
+Follow-up on `fix/switch-to-retained-submodule` from `ce84553`. Direct Pull
+and the post-checkout fast-forward review accept the verified untracked child
+on the checked-out branch. Other parent edits and dirty children still block
+Pull. Real-Git branch and remote suites passed (10 + 17), covering both entry
+points, stale reviews, child preservation and absence of a stash. macOS
+release built and Desktop 1.25.3 passed version, signature, executable
+comparison and embedded UI checks. All write tests used disposable repositories.
+
+## Switching to a retained submodule checkout 1.25.2
+
+Branch `fix/switch-to-retained-submodule`, based on `0058788`. Branch review
+recognizes a clean nested checkout matching a newly added target gitlink.
+The parent switches non-recursively and retains the child. Other occupied
+paths, dirty or mismatched children, removals and replacements remain guarded.
+Working changes explains the directory in the diff dock and skips its file
+preview. Native branch integration tests passed (10), frontend tests passed
+(113), and the macOS release build passed. Installed Desktop 1.25.2 verified
+against the release binary, plist version, strict signature and embedded UI.
+The regression was exercised with disposable repositories.
 
 ## Retained submodule checkout recovery 1.25.1
 

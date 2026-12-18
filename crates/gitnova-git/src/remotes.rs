@@ -1,12 +1,12 @@
 //! Selected-remote fetch and reviewed, nonrecursive fast-forward integration.
 use crate::{
     working::{run_fetch_with_refspecs, run_write},
-    BranchReader, GitCli, StatusReader,
+    BranchReader, GitCli, RepositoryReader, StatusReader,
 };
 use gitnova_domain::*;
 use sha2::{Digest, Sha256};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     ffi::{OsStr, OsString},
     path::Path,
 };
@@ -43,21 +43,55 @@ impl GitCli {
         background: bool,
     ) -> Result<()> {
         self.validate_remote_selection(path, remote, branch)?;
-        let config = if branch.is_none() {
+        let mut config = if branch.is_none() {
             Some(self.config_snapshot(path)?)
         } else {
             None
         };
-        let refspec = match branch {
-            Some(branch) => format!("+refs/heads/{branch}:refs/remotes/{remote}/{branch}"),
-            None => format!("+refs/heads/*:refs/remotes/{remote}/*"),
-        };
+        let selection = branch.unwrap_or("*");
+        let mut refspecs = format!("+refs/heads/{selection}:refs/remotes/{remote}/{selection}\n");
+        if self.case_insensitive_refs(path)? {
+            let prefix = format!("refs/remotes/{remote}/");
+            let existing = self.text(path, &["for-each-ref", "--format=%(refname)", &prefix])?;
+            let mut owners = HashMap::new();
+            for name in existing
+                .lines()
+                .filter_map(|line| line.strip_prefix(&prefix))
+            {
+                owners.insert(name.to_lowercase(), name.to_owned());
+            }
+            // Keep the existing spelling. For a new pair use a deterministic
+            // order so the two names never share a lock in one transaction.
+            let mut names = match branch {
+                Some(name) => vec![name.to_owned()],
+                None => self.advertised_heads(path, remote, background)?,
+            };
+            names.sort_unstable();
+            // A second advertisement is needed only for possible deletions.
+            if owners
+                .values()
+                .all(|name| name == "HEAD" || names.binary_search(name).is_ok())
+            {
+                config = None;
+            }
+            for name in names {
+                let owner = owners
+                    .entry(name.to_lowercase())
+                    .or_insert_with(|| name.clone());
+                if *owner != name {
+                    if branch.is_some() {
+                        return Err(AppError::new("remote_branch", format!("Cannot fetch {remote}/{name}. It shares a ref path with {remote}/{owner} on this filesystem. Rename one branch on the remote.")));
+                    }
+                    refspecs.push_str(&format!("^refs/heads/{name}\n"));
+                }
+            }
+        }
         // Explicit tag mapping plus negative refspecs imports only names that do
         // not exist locally. A differing remote tag must not block branch fetch,
         // and local tag ownership is preserved regardless of remote tagOpt.
         // Feed refspecs through stdin to avoid OS argument limits on large repos.
         let local_tags = self.text(path, &["for-each-ref", "--format=%(refname)", "refs/tags/"])?;
-        let mut refspecs = format!("{refspec}\nrefs/tags/*:refs/tags/*\n");
+        refspecs.push_str("refs/tags/*:refs/tags/*\n");
         for name in local_tags.lines() {
             refspecs.push('^');
             refspecs.push_str(name);
@@ -113,6 +147,41 @@ impl GitCli {
         Ok(())
     }
 
+    fn advertised_heads(&self, path: &Path, remote: &str, background: bool) -> Result<Vec<String>> {
+        // Keep tags outside prune scope even during a concurrent local tag
+        // creation. Fetch's explicit tag refspec makes native --prune unsafe.
+        let mut args = vec!["ls-remote", "--refs", "--heads", "--", remote];
+        if background {
+            args.splice(0..0, ["-c", "gitnova.backgroundFetch=true"]);
+        }
+        let output = self.execute_transport(
+            path,
+            &args.iter().map(OsStr::new).collect::<Vec<_>>(),
+            4 * 1024 * 1024,
+            false,
+            "file:http:https:ssh:git",
+        )?;
+        let response = String::from_utf8(output.bytes)
+            .map_err(|_| AppError::new("git_parse", "Invalid remote branch response."))?;
+        let mut live = Vec::new();
+        for line in response.lines() {
+            let (oid, name) = line
+                .split_once('\t')
+                .and_then(|(oid, name)| Some((oid, name.strip_prefix("refs/heads/")?)))
+                .ok_or_else(|| AppError::new("git_parse", "Invalid remote branch response."))?;
+            crate::validate_oid(oid)?;
+            live.push(name.to_owned());
+        }
+        Ok(live)
+    }
+
+    // Git locks loose refs by path. Probe the common Git directory itself,
+    // since a linked worktree can reside on a different volume.
+    fn case_insensitive_refs(&self, path: &Path) -> Result<bool> {
+        let common = self.discover(path)?.common_dir;
+        Ok(common.join("head").try_exists()? && !common.join("reftable").is_dir())
+    }
+
     fn prune_missing_remote_branches(
         &self,
         path: &Path,
@@ -143,30 +212,10 @@ impl GitCli {
             return Ok(());
         }
 
-        // Keep tags outside prune scope even during a concurrent local tag
-        // creation. Fetch's explicit tag refspec makes native --prune unsafe.
-        let mut args = vec!["ls-remote", "--refs", "--heads", "--", remote];
-        if background {
-            args.splice(0..0, ["-c", "gitnova.backgroundFetch=true"]);
-        }
-        let output = self.execute_transport(
-            path,
-            &args.iter().map(OsStr::new).collect::<Vec<_>>(),
-            4 * 1024 * 1024,
-            false,
-            "file:http:https:ssh:git",
-        )?;
-        let response = String::from_utf8(output.bytes)
-            .map_err(|_| AppError::new("git_parse", "Invalid remote branch response."))?;
-        let mut live = HashSet::new();
-        for line in response.lines() {
-            let (oid, name) = line
-                .split_once('\t')
-                .and_then(|(oid, name)| Some((oid, name.strip_prefix("refs/heads/")?)))
-                .ok_or_else(|| AppError::new("git_parse", "Invalid remote branch response."))?;
-            crate::validate_oid(oid)?;
-            live.insert(name);
-        }
+        let live: HashSet<_> = self
+            .advertised_heads(path, remote, background)?
+            .into_iter()
+            .collect();
         if self.config_snapshot(path)? != config {
             return Ok(());
         }

@@ -711,3 +711,12 @@ The workspace Releases header includes a monthly release calendar because a sing
 Access belongs to the selected hosted repository. Open Project members from the repository picker. A focused dialog gives the roster room for search and pagination while preserving the graph selection. All members shows effective access, including group grants. Direct members shows project assignments.
 
 Use the same dialog for GitHub collaborators and GitLab members. Review the hosting origin, project, recipient and provider role before sending one invitation.
+
+## Delete multiple branches
+
+The existing branch picker chooses Local or Remotes. Its rows already switch
+branches on click, so a separate selection action opens a modal review in
+that scope. The modal keeps the repository, selected tips, remote destinations
+and recovery refs visible and prevents navigation during sequential writes.
+One confirmation covers only the ready rows. Show progress and individual
+results, including blocked or uncertain outcomes, before dismissal.

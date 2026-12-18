@@ -17,6 +17,9 @@ import { SubmoduleEntry } from './SubmoduleEntry';
 import { StageAllControls } from './StageAllControls';
 import {VirtualFileRows} from './VirtualFileRows';
 const StashControls = lazy(() => import('./StashControls').then(module => ({default: module.StashControls})));
+const nestedDirectoryReason = 'Submodule and nested-repository pointer writes need a separate reviewed workflow';
+const nestedDirectoryHint = 'This directory has no file diff. If another branch records it as a submodule, select that branch to review the switch.';
+
 type Entry = { file: ChangedFile; staged: boolean; key: string };
 export type WorkingDiff = { membershipId: string; source: DockPatch; loading: boolean } | null;
 export function WorkingDetails({ operationState, stashConflict, stashLaunch, initialStash, onStashBack, membershipId, changes, draft, onDraft, onRefresh, onClose, onBusyChange, onDiffChange, onInspect, onOperation, onOperationError, externalBusy, onOpenRelated }: {
@@ -73,7 +76,9 @@ export function WorkingDetails({ operationState, stashConflict, stashLaunch, ini
     const controller=new AbortController();const started=performance.now();
     const version = ++request.current; setPreview(null); setHunks(null); setLoading(false); setSubmodule(null);
     if (!entry || review && !reviewPerFile) return;
-    setLoading(true); setError('');
+    setError('');
+    if (!review && entry.file.blockedReason === nestedDirectoryReason) return;
+    setLoading(true);
     if (entry.file.blockedReason?.includes('Submodule')) void api.submodules(membershipId).then(items => { if (version === request.current) setSubmodule(items.find(sub => sub.path.hex === entry.file.path.hex) ?? null); }).catch(e => { if (version === request.current) setError(errorMessage(e)); });
     (reviewPerFile&&review?api.commitFilePreview(membershipId,entry.file.path,review.token):!entry.file.blockedReason?api.previewHunks(membershipId,entry.file.path,entry.staged,controller.signal).then(p=>{if(version===request.current)setHunks(p);return p.file;}).catch(error=>{if(controller.signal.aborted)throw error;return api.filePreview(membershipId,entry.file.path,entry.staged,controller.signal);}):api.filePreview(membershipId, entry.file.path, entry.staged,controller.signal)).then(value => { if (version === request.current) {setPreview(value);traceUsable('working-file',started,()=>version===request.current);} }).catch(e => { if (version === request.current) setError(errorMessage(e)); }).finally(() => { if (version === request.current) setLoading(false); });
     return () => { request.current++; controller.abort(); };
@@ -86,6 +91,7 @@ export function WorkingDetails({ operationState, stashConflict, stashLaunch, ini
     onDiffChange({ membershipId, loading, source: {
       hunks: !review&&hunks&&visiblePreview?.token===hunks.file.token?{headers:hunks.headers,staged:hunks.file.staged,disabled:busy||externalBusy||Boolean(discard)||stageAllOpen,onApply:(index:number)=>void perform(()=>api.changeHunk(membershipId,hunks.file.path,hunks.file.staged,index,hunks.token))}:undefined,
       diff: reviewPerFile?visiblePreview?.diff??'':review?.diff??visiblePreview?.diff??'', truncated: reviewPerFile?visiblePreview?.truncated??false:review?.truncated??visiblePreview?.truncated??false,
+      emptyMessage: !review && entry?.file.blockedReason === nestedDirectoryReason ? t(nestedDirectoryHint) : undefined,
       label: amendReview ? t("Amend delta preview") : review ? t("Staged commit preview") : t("Working file diff"), title: review ? t("Commit preview") : entry && isSubmodule(entry.file) ? t("Submodule pointer") : entry?.staged ? t("Staged file") : t("Unstaged file"),
       comparison: amendReview ? t("Original HEAD → Staged replacement") : review || entry?.staged ? t("HEAD → Staged") : t("Index → Working tree"), before: review || entry?.staged ? changes?.status.head?.slice(0, 8) ?? t("Empty tree") : t("Index"),
       after: review || entry?.staged ? t("Staged") : t("Working tree"), selectedPath: review && review.files.length===0 ? null : entry?.file.path ?? null,
