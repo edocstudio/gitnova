@@ -1,3 +1,4 @@
+import { BranchDeletion } from './BranchDeletion';
 import {WorkPreparation, needsWorkPreparation} from './WorkPreparation';
 import { t } from './i18n';
 import { useEffect, useRef, useState } from 'react';
@@ -5,7 +6,8 @@ import { api, errorMessage } from './api';
 import type { BranchTracking, BranchSwitchPreview, LocalBranch, OperationReceipt, RemoteBranches, RemoteSwitchPreview, RepoStatus } from './contracts';
 import { Icon } from './Icons';
 import { BranchTrackingBadge } from './BranchTrackingBadge';
-export function BranchSwitcher({ tracking = [], membershipId, status, blocked = false, contextActive = false, onBusyChange, onSwitched }: { tracking?: BranchTracking[]; membershipId: string; blocked?: boolean; contextActive?: boolean; status: RepoStatus | undefined; onBusyChange: (busy: boolean) => void; onSwitched: (receipt: OperationReceipt) => Promise<void> }) {
+export function BranchSwitcher({ repository, tracking = [], membershipId, status, blocked = false, contextActive = false, onBusyChange, onSwitched }: { repository: string; tracking?: BranchTracking[]; membershipId: string; blocked?: boolean; contextActive?: boolean; status: RepoStatus | undefined; onBusyChange: (busy: boolean) => void; onSwitched: (receipt: OperationReceipt) => Promise<void> }) {
+  const [deleting, setDeleting] = useState(false);
   const [open, setOpen] = useState(false); const [query, setQuery] = useState(''); const [scope, setScope] = useState<'local' | 'remote'>('local');
   const [branches, setBranches] = useState<LocalBranch[]>([]); const [remotes, setRemotes] = useState<RemoteBranches>({ remotes: [], branches: [] });
   const [preview, setPreview] = useState<BranchSwitchPreview | null>(null); const [remotePreview, setRemotePreview] = useState<RemoteSwitchPreview | null>(null);
@@ -58,7 +60,13 @@ export function BranchSwitcher({ tracking = [], membershipId, status, blocked = 
   return <div className="branch-switcher" ref={root}>
     <button className="branch-current" aria-label={t("Switch branch")} aria-expanded={open} aria-controls="branch-picker" disabled={!status || status.bare || writing || blocked} title={receipt?.summary ? t(receipt.summary) : t("Open a local or remote branch")} onClick={() => { if (!open) setLoading(true); setOpen(!open); }}><Icon name="branch" size={15} /><span>{status?.branch ?? (status?.head ? t('Detached {0}', [status.head.slice(0, 8)]) : t('Reading…'))}</span>{status?.branch && <BranchTrackingBadge value={tracking.find(item => item.branch === status.branch)} oid={status.head}/>}<Icon name="chevron" size={13} /></button>
     <span className="visually-hidden" role="status">{receipt?.summary ? t(receipt.summary) : ''}</span>
-    {open && <div id="branch-picker" className="branch-menu" role="region" aria-label={t("Open branch")}><div className="branch-menu-heading"><Icon name="branch" /><strong>{t("Open branch")}</strong></div>
+    {deleting && <BranchDeletion repository={repository} membershipId={membershipId} remote={scope === 'remote'}
+      branches={scope === 'remote' ? remotes.branches : branches} blocked={blocked} onBusyChange={onBusyChange}
+      onDone={onSwitched} onClose={() => { setDeleting(false); root.current?.querySelector<HTMLButtonElement>('.branch-current')?.focus(); }} />}
+    {open && <div id="branch-picker" className="branch-menu" role="region" aria-label={t("Open branch")}><div className="branch-menu-heading"><Icon name="branch" /><strong>{t("Open branch")}</strong>
+        <button className="danger-action" disabled={loading || writing || blocked || !!error} onClick={() => { setOpen(false); setDeleting(true); }}>
+          <Icon name="trash" size={13} />{t('Delete branches…')}
+        </button></div>
       <div className="branch-scopes" role="group" aria-label={t("Branch scope")}><button aria-pressed={scope === 'local'} disabled={loading || writing || blocked} onClick={() => changeScope('local')}>{t("Local")} <span>{branches.length}</span></button><button aria-pressed={scope === 'remote'} disabled={loading || writing || blocked} onClick={() => changeScope('remote')}>{t("Remotes")} <span>{remotes.branches.length}</span></button></div>
       <input ref={input} aria-label={t("Find branch")} placeholder={scope === 'local' ? t("Find a local branch…") : t("Find a remote branch…")} value={query} onChange={event => setQuery(event.target.value)} disabled={loading || writing || blocked} />
       <div className="branch-options">

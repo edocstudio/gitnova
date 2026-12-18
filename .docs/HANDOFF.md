@@ -1,8 +1,20 @@
 # GitNova session handoff
 
-Updated: 2026-12-17 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
+Updated: 2026-12-18 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
 first. This checkpoint supplements the latest user request and live Git/process
 state. Communicate with this user in Thai.
+
+## Multi-select branch deletion 1.26.0
+
+On `feat/bulk-branch-delete` from `6f196d0`. Branch picker opens a scoped
+local or remote deletion dialog. One confirmation runs reviewed operations
+sequentially with progress, per-row outcomes and recovery refs. Subsequent
+local previews revalidate the pinned action after branch list changes.
+Browser test with real Rust core and temporary Git repositories passed for
+local and remote batches, protected default, working changes and recovery.
+113 frontend tests, TypeScript and macOS release passed. Desktop 1.26.0
+verified via plist, signature, executable comparison and embedded UI.
+Live hosted deletion was outside the test fixture.
 
 ## Case collisions in Fetch 1.25.4
 

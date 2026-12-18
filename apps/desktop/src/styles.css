@@ -1159,3 +1159,21 @@ main { display: flex; flex: 1; min-height: 0; }
 .project-members-dialog th, .project-members-dialog td { text-align: start; padding: .45rem; overflow-wrap: anywhere; }
 .project-members-dialog td small { display: block; }
 .project-members-dialog nav { margin-top: 1rem; }
+
+.branch-menu-heading .danger-action { margin-left: auto; display: flex; gap: 6px; align-items: center; font-size: 12px; }
+dialog.branch-deletion { padding: 22px; width: min(580px, 92vw); font-size: 13px; overflow-wrap: anywhere; white-space: normal; }
+.branch-deletion h2 { font-size: 18px; margin: 0 0 4px; }
+.branch-deletion header { margin-bottom: 18px; }
+.branch-deletion small { display: block; color: var(--ink-b2cde7, #b2cde7); font-size: 12px; }
+.branch-deletion input[type=search], .branch-deletion progress { width: 100%; }
+.branch-deletion progress { margin: 14px 0; accent-color: #599cff; }
+.branch-deletion label, .branch-deletion footer { display: flex; align-items: center; gap: 10px; padding: 10px 0; }
+.branch-deletion input[type=checkbox] { width: 16px; height: 16px; flex: none; accent-color: #368aec; }
+.branch-deletion label span { flex: 1; min-width: 0; }
+.branch-deletion label:has(:disabled) { opacity: .6; }
+.branch-deletion .delete-list { max-height: 48dvh; overflow: auto; }
+.branch-deletion .delete-list > * { border-top: 1px solid var(--edge-2a4051, #2a4051); padding: 10px 6px; }
+.branch-deletion label:has(:checked) { background: #438fea21; }
+.branch-deletion footer { justify-content: flex-end; padding-bottom: 0; }
+.branch-deletion section small { margin-top: 5px; }
+.branch-deletion .recovery-ref { display: block; margin-top: 6px; font-size: 11px; }
