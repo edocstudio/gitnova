@@ -2,7 +2,7 @@
 
 ## Support scope
 
-GitNova is version 1.0.3. This policy covers the current development branch (`main`) and reports affecting 1.0.3; it does not establish an LTS series or a backport commitment for older versions. Include the exact version/commit in a report. No response-time SLA, guaranteed fix timeline or production-support commitment is established. Native desktop validation and local debug packaging have focused on macOS Apple Silicon; Linux/Windows core CI configuration is not native desktop certification.
+This policy covers the current development branch (`main`) and reports affecting 1.0.3; it does not establish an LTS series or a backport commitment for older versions. Include the exact version/commit in a report. No response-time SLA, guaranteed fix timeline or production-support commitment is established. Native desktop validation and local debug packaging have focused on macOS Apple Silicon; Linux/Windows core CI configuration is not native desktop certification.
 
 ## Reporting a suspected vulnerability
 
@@ -20,7 +20,10 @@ Provide the GitNova version/commit, OS and Git version, affected operation, expe
 
 Local Git does not require a provider account. Optional macOS provider/Jenkins credentials are stored in Keychain; local catalog metadata and recovery evidence have different storage and sensitivity properties. See the [architecture](docs/architecture/overview.md#product-boundary) for the implemented boundaries. Do not use real credentials, workplace repositories or another person's data to reproduce a suspected issue.
 
-## Dated dependency review
+## Dependency reviews
+
+See the [2026-12-18 review](docs/audits/2026-12-18-dependencies.md) for the
+GitNova 1.28.0 lockfile checks, fixes and remaining maintenance notices.
 
 The [2026-11-05 review](docs/audits/2026-11-05-security-and-performance.md)
 records dependency evidence, targeted hardening and unresolved risks, including a

@@ -177,6 +177,15 @@ Search → Follow file renames ใช้ path ของไฟล์เดีย�
 
 Compare branches ตรวจ gitlink ใน source/target และแสดง ancestor แบบ forward, rollback หรือ diverged ของ child ที่ลงทะเบียนไว้ ตัวตนที่ยังไม่ยืนยัน URL ที่เปลี่ยน object ที่ขาด ประวัติ shallow และขอบเขตเวลา/ผลลัพธ์ต้องแสดงว่าไม่ทราบหรือไม่ครบ ไม่รับรอง CI ความเข้ากันได้ของ package/runtime หรือความพร้อม release
 
+### มีแค่ .gitmodules จะทำต่ออย่างไร
+
+ไปที่ History → Submodules เลือก Review download… ข้างโฟลเดอร์ ตรวจแหล่งที่มา
+แล้วกด Download submodule เมื่อยังไม่มี commit ที่ระบุไว้ GitNova จะดาวน์โหลด
+branch เริ่มต้นของ repo ลูก ถ้ามี repo ลูกอยู่แล้วให้เริ่มที่ Stage registration…
+ตรวจ commit ที่จะบันทึก ยืนยัน Stage แล้วตรวจรายการใน Working changes ของ repo แม่
+ก่อน Commit หาก .gitmodules เป็นไฟล์ใหม่ที่มีหลายรายการ ให้ตรวจและ Stage ไฟล์นี้แยกก่อน
+กรณีที่ repo แม่ระบุ commit ไว้แล้ว ใช้ Initialize… เพื่อดึง commit นั้นได้เลย
+
 ### Stage/Unstage registration ของ submodule
 
 เลือก gitlink ที่เพิ่ม/ลบหรือ .gitmodules ใน Working changes แล้วตรวจ Stage/Unstage registration ระบบเปลี่ยน staging ของ manifest ทั้งไฟล์พร้อม pointer ที่เลือก สำรอง index ก่อน โดยไม่เปลี่ยนไฟล์ commit หรือ branch ของ child การแก้ manifest ส่วนอื่นต้องตรวจแยกต่างหาก

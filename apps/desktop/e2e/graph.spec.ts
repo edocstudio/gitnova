@@ -2090,7 +2090,7 @@ test('registration staging pairs the manifest and gitlink and preserves unrelate
  const source=join(folder,'index-child'),repo=join(folder,'index-parent');for(const p of [source,repo]){mkdirSync(p);git(p,['init','-b','main']);writeFileSync(join(p,'file.txt'),'base\n');git(p,['add','.']);git(p,['commit','-m','Registration fixture']);}
  git(repo,['-c','protocol.file.allow=always','submodule','add',source,'child']);writeFileSync(join(repo,'other.txt'),'keep staged\n');git(repo,['add','other.txt']);
  await connectRealCore(page,join(folder,'registration-index-ui.json'));await page.goto('/');await page.getByLabel('Add an existing repository').fill(repo);await page.getByRole('button',{name:'Open',exact:true}).click();await expect(page.locator('.commit-row')).toHaveCount(1);await page.locator('.working-row').click();await page.getByRole('button',{name:'Unstage submodule pointer',exact:true}).click();let review=page.getByRole('region',{name:'Review submodule registration',exact:true});await review.getByRole('button',{name:'Review registration change',exact:true}).click();await expect(review).toContainText('entire .gitmodules');await review.getByRole('button',{name:'Unstage registration',exact:true}).click();await expect.poll(()=>git(repo,['ls-files','.gitmodules','child'])).toBe('');expect(git(repo,['show',':other.txt'])).toBe('keep staged');
- await page.getByRole('region',{name:'Unstaged files',exact:true}).getByRole('button').filter({hasText:'.gitmodules'}).click();await page.getByRole('button',{name:'Stage registration…',exact:true}).click();review=page.getByRole('region',{name:'Review submodule registration',exact:true});await review.getByLabel('Submodule folder',{exact:true}).fill('child');await review.getByRole('button',{name:'Review registration change',exact:true}).click();await review.getByText('Manifest staging change',{exact:true}).click();await expect(review).toContainText('submodule');await page.screenshot({path:testInfo.outputPath('registration-staging.png')});await review.getByRole('button',{name:'Stage registration',exact:true}).click();await expect.poll(()=>git(repo,['ls-files','child'])).toBe('child');expect(git(repo,['show',':other.txt'])).toBe('keep staged');
+ await page.getByRole('region',{name:'Unstaged files',exact:true}).getByRole('button').filter({hasText:'.gitmodules'}).click();await page.locator('.working-submodule').getByRole('button',{name:'Stage registration…',exact:true}).click();review=page.getByRole('region',{name:'Review submodule registration',exact:true});await expect(review.getByLabel('Submodule folder',{exact:true})).toHaveCount(0);await review.getByText('Manifest staging change',{exact:true}).click();await expect(review).toContainText('submodule');await page.screenshot({path:testInfo.outputPath('registration-staging.png')});await review.getByRole('button',{name:'Stage registration',exact:true}).click();await expect.poll(()=>git(repo,['ls-files','child'])).toBe('child');expect(git(repo,['show',':other.txt'])).toBe('keep staged');
 });
 
 test('missing worktree prune archives only the selected registration among multiple missing checkouts',async({page},testInfo)=>{
@@ -3490,4 +3490,77 @@ test('large branch picker renders a window and filters all branch names', async 
     await expect(picker.locator('.branch-window strong')).toHaveText('topic-399');
     await input.clear();
   }
+});
+
+test('standalone .gitmodules in History offers download then reviewed pointer commit', async ({page}) => {
+  test.setTimeout(120000);
+  const repo=join(folder,'declared-parent'), source=join(folder,'declared-source');
+  for (const path of [source, repo]) {
+    mkdirSync(path);
+    git(path,['init','-b','main']);
+  }
+  git(source,['commit','--allow-empty','-m','Library commit']);
+  const tip=git(source,['rev-parse','HEAD']);
+  const manifest='[submodule "library"]\n\tpath = packages/child\n\turl = ../declared-source\n';
+  writeFileSync(join(repo,'.gitmodules'),manifest);
+  git(repo,['add','.gitmodules']);
+  git(repo,['commit','-m','Only a declaration']);
+  await connectRealCore(page,join(folder,'declared-state.json'));
+  await page.goto('/');
+  await page.getByLabel('Add an existing repository').fill(repo);
+  await page.getByRole('button',{name:'Open',exact:true}).click();
+  const panel=page.getByRole('region',{name:'Branch submodules',exact:true});
+  const review=panel.getByRole('region',{name:'Review submodule registration',exact:true});
+  await expect(panel).toContainText('packages/child');
+  await expect(panel.getByRole('button',{name:'Initialize all…'})).toBeDisabled();
+  await panel.getByRole('button',{name:'Review download…',exact:true}).click();
+  await expect(review).toContainText('declared-source');
+  await expect(review.getByRole('textbox')).toHaveCount(0);
+  expect(existsSync(join(repo,'packages'))).toBe(false);
+  await review.getByRole('button',{name:'Download submodule',exact:true}).click();
+  await panel.getByRole('button',{name:'Stage registration…',exact:true}).click();
+  await expect(review).toContainText(tip.slice(0,8));
+  expect(git(repo,['diff','--cached','--name-only'])).toBe('');
+  await review.getByRole('button',{name:'Stage registration',exact:true}).click();
+  await expect(panel.getByRole('button',{name:'Manage submodule packages/child',exact:true})).toBeVisible();
+  expect(git(repo,['diff','--cached','--name-only'])).toBe('packages/child');
+  expect(git(repo,['rev-parse',':packages/child'])).toBe(tip);
+  expect(readFileSync(join(repo,'.gitmodules'),'utf8')).toBe(manifest);
+  await page.locator('.working-row').click();
+  const working=page.getByRole('complementary',{name:'Working changes',exact:true});
+  await working.getByLabel('Summary',{exact:true}).fill('Record the library');
+  await working.getByRole('button',{name:'Review commit',exact:true}).click();
+  await working.getByRole('button',{name:'Commit staged changes',exact:true}).click();
+  await expect.poll(()=>git(repo,['log','-1','--format=%s'])).toBe('Record the library');
+  expect(git(repo,['status','--porcelain'])).toBe('');
+  expect(git(repo,['rev-parse','HEAD:packages/child'])).toBe(tip);
+});
+
+test('untracked .gitmodules in Working changes continues without typing and allows unstage', async ({page}) => {
+  test.setTimeout(120000);
+  const repo=join(folder,'new-parent'), source=join(folder,'new-source');
+  for (const path of [source, repo]) {
+    mkdirSync(path);
+    git(path,['init','-b','main']);
+  }
+  git(source,['commit','--allow-empty','-m','Initial library']);
+  writeFileSync(join(repo,'.gitmodules'),'[submodule "lib"]\n\tpath = lib\n\turl = ../new-source\n');
+  await connectRealCore(page,join(folder,'new-state.json'));
+  await page.goto('/');
+  await page.getByLabel('Add an existing repository').fill(repo);
+  await page.getByRole('button',{name:'Open',exact:true}).click();
+  await page.locator('.working-row').click();
+  const working=page.getByRole('complementary',{name:'Working changes',exact:true});
+  await working.getByRole('button',{name:'Review download…',exact:true}).click();
+  await working.getByRole('button',{name:'Download submodule',exact:true}).click();
+  await working.getByRole('button',{name:'Stage registration…',exact:true}).click();
+  await working.getByRole('button',{name:'Stage registration',exact:true}).click();
+  const panel=page.getByRole('region',{name:'Branch submodules',exact:true});
+  await panel.getByRole('button',{name:'Manage submodule lib', exact:true}).click();
+  expect(git(repo,['ls-files'])).toBe('.gitmodules\nlib');
+  await panel.getByRole('button',{name:'Unstage registration…',exact:true}).click();
+  await panel.getByRole('button',{name:'Unstage registration',exact:true}).click();
+  await expect(panel.getByRole('button',{name:'Stage registration…',exact:true})).toBeVisible();
+  expect(git(repo,['ls-files'])).toBe('');
+  expect(git(join(repo,'lib'),['rev-parse','HEAD'])).toBe(git(source,['rev-parse','HEAD']));
 });

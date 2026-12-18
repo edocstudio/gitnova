@@ -373,10 +373,13 @@ impl Application {
             return Ok(SubmoduleSnapshot {
                 status: before,
                 submodules: vec![],
+                declarations: vec![],
             });
         }
         let index = self.git.index_display_fingerprint(&path)?;
         let submodules = self.submodules(membership_id)?;
+        let declarations =
+            gitnova_submodule::setup::declarations(&self.git, &path, &before, &submodules)?;
         let status = self.git.status(&path)?;
         if before.branch != status.branch
             || before.head != status.head
@@ -387,7 +390,11 @@ impl Application {
                 "Branch context changed. Refresh the graph to inspect its submodules.",
             ));
         }
-        Ok(SubmoduleSnapshot { status, submodules })
+        Ok(SubmoduleSnapshot {
+            status,
+            submodules,
+            declarations,
+        })
     }
     pub fn submodules(&self, membership_id: &str) -> Result<Vec<Submodule>> {
         let path = self.path(membership_id)?;
@@ -881,6 +888,7 @@ impl Application {
                     "unstage_hunk" => "Hunk unstaged; working file preserved".into(),
                     "unstage" => "File unstaged; working file preserved".into(),
                     "initialize_submodule" => receipt.submodule.as_ref().map_or_else(|| "Submodule initialized".into(), |sub| format!("Initialized {} at recorded {}", sub.path.display, &sub.target_oid[..8])),
+                    "submodule_download" => "Submodule downloaded. Review and stage its commit in Submodules.".into(),
                     "submodule_registration_index" => "Registration staging updated; child files and branches retained.".into(),
                      "submodule_registration" => "Submodule registration staged; review .gitmodules and the pointer before committing. Child files and history retained.".into(),
                     "update_submodule_remote" => "Submodule updated from cached remote branch; parent staging preserved. Review and stage its pointer separately.".into(),
@@ -945,6 +953,7 @@ impl Application {
                         | "initialize_submodule"
                         | "restore_submodule"
                         | "submodule_registration"
+                        | "submodule_download"
                         | "submodule_registration_index"
                         | "update_submodule_remote"
                         | "stage_submodule_pointer"
@@ -1381,10 +1390,10 @@ impl Application {
         let p = self.preview_submodule_lifecycle(id, request)?;
         self.execute_write_detailed(
             id,
-            if ["stage", "unstage"].contains(&request.kind.as_str()) {
-                "submodule_registration_index"
-            } else {
-                "submodule_registration"
+            match request.kind.as_str() {
+                "stage" | "unstage" => "submodule_registration_index",
+                "download" => "submodule_download",
+                _ => "submodule_registration",
             },
             None,
             None,

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, errorMessage } from './api';
-import type { NativePath, OperationReceipt, RepoStatus, Submodule, WorkingChanges } from './contracts';
+import type { NativePath, OperationReceipt, RepoStatus, Submodule, SubmoduleDeclaration, WorkingChanges } from './contracts';
 import { Icon } from './Icons';
-import { SubmoduleLifecycle } from './SubmoduleLifecycle';
+import { SubmoduleDeclarationRow, SubmoduleLifecycle } from './SubmoduleLifecycle';
 import { SubmoduleEntry } from './SubmoduleEntry';
 import { t } from './i18n';
 
@@ -13,6 +13,8 @@ export function BranchSubmodules({ membershipId, workspaceRepositories, changes,
 }) {
   const [expanded, setExpanded] = useState(true);
   const [modules, setModules] = useState<Submodule[] | null>(null);
+  const [declarations, setDeclarations] = useState<SubmoduleDeclaration[]>([]);
+  const manifestRevision = changes?.files.some(file => file.path.display === '.gitmodules') ? changes.token : undefined;
   const [selected, setSelected] = useState<string | null>(null);
   const deletedRegistrations=changes?.status.head===status.head&&changes?.status.branch===status.branch
     ? changes.files.filter(file=>file.staged&&file.indexStatus==='D'&&file.blockedReason==='Submodule pointer writes need a separate reviewed workflow')
@@ -77,11 +79,12 @@ export function BranchSubmodules({ membershipId, workspaceRepositories, changes,
       inFlight.current = true; lastReadAt.current = Date.now();
       if (foreground || rowsRef.current === null) setLoading(true);
       try {
-        const {status: after, submodules: rows} = await api.submoduleSnapshot(membershipId);
+        const {status: after, submodules: rows, declarations: declared} = await api.submoduleSnapshot(membershipId);
         if (cancelled) return;
         if (after.branch !== status.branch || after.head !== status.head) {
-          rowsRef.current = null; setModules(null); setError('Branch context changed. Refresh the graph to inspect its submodules.'); return;
+          rowsRef.current = null; setModules(null); setDeclarations([]); setError('Branch context changed. Refresh the graph to inspect its submodules.'); return;
         }
+        setDeclarations(declared ?? []);
         rowsRef.current = rows; setModules(previous => JSON.stringify(previous) === JSON.stringify(rows) ? previous : rows); setError('');
       } catch (e) { if (!cancelled) setError(errorMessage(e)); }
       finally { inFlight.current = false; if (!cancelled) setLoading(false); }
@@ -93,22 +96,33 @@ export function BranchSubmodules({ membershipId, workspaceRepositories, changes,
     window.addEventListener('focus', backgroundRead);
     document.addEventListener('visibilitychange', backgroundRead);
     return () => { cancelled = true; clearInterval(timer); clearTimeout(retry); window.removeEventListener('focus', backgroundRead); document.removeEventListener('visibilitychange', backgroundRead); };
-  }, [membershipId, status.branch, status.head, revision, disabled, expanded, selected, refresh, bulk]);
+  }, [membershipId, status.branch, status.head, revision, manifestRevision, disabled, expanded, selected, refresh, bulk]);
 
   const done = async (receipt: OperationReceipt) => {
     setSelected(null);setIntent(null);
     await onDone(receipt); setRefresh(value => value + 1);
   };
   return <section className="graph-submodules" aria-label={t('Branch submodules')}>
-    <div className="graph-submodules-heading"><button aria-expanded={expanded} onClick={() => setExpanded(value => !value)}><Icon name="layers" size={14}/><strong>{t('Submodules')}</strong><span>{modules ? modules.length+deletedRegistrations.length : '…'}</span><span className="graph-submodules-context">{status.branch ?? t('Detached HEAD')}</span><Icon name="chevron" size={12}/></button><button disabled={disabled||loading||!expanded||Boolean(selected)||Boolean(bulk)||!modules?.some(sub=>!sub.initialized&&!sub.inspectionError&&sub.depth===0)} onClick={()=>void reviewBulk('initialize')}>{t('Initialize all…')}</button><button disabled={disabled||loading||!expanded||Boolean(selected)||Boolean(bulk)||!modules?.some(sub=>sub.initialized&&!sub.inspectionError)} onClick={()=>void reviewBulk('sync')}>{t('Sync all…')}</button><button disabled={disabled||loading||!expanded||Boolean(selected)||Boolean(bulk)} onClick={()=>setSelected('add-registration')}>{t('Add submodule…')}</button><button disabled={disabled || loading || !expanded || Boolean(selected)||Boolean(bulk)} aria-label={t('Refresh submodules')} onClick={() => setRefresh(value => value + 1)}><Icon name="refresh" size={13} className={loading && modules !== null ? 'loading-spin' : undefined}/></button></div>
+    <div className="graph-submodules-heading"><button aria-expanded={expanded} onClick={() => setExpanded(value => !value)}><Icon name="layers" size={14}/><strong>{t('Submodules')}</strong><span>{modules ? modules.length + deletedRegistrations.length + declarations.length : '…'}</span><span className="graph-submodules-context">{status.branch ?? t('Detached HEAD')}</span><Icon name="chevron" size={12}/></button><button disabled={disabled||loading||!expanded||Boolean(selected)||Boolean(bulk)||!modules?.some(sub=>!sub.initialized&&!sub.inspectionError&&sub.depth===0)} onClick={()=>void reviewBulk('initialize')}>{t('Initialize all…')}</button><button disabled={disabled||loading||!expanded||Boolean(selected)||Boolean(bulk)||!modules?.some(sub=>sub.initialized&&!sub.inspectionError)} onClick={()=>void reviewBulk('sync')}>{t('Sync all…')}</button><button disabled={disabled||loading||!expanded||Boolean(selected)||Boolean(bulk)} onClick={()=>setSelected('add-registration')}>{t('Add submodule…')}</button><button disabled={disabled || loading || !expanded || Boolean(selected)||Boolean(bulk)} aria-label={t('Refresh submodules')} onClick={() => setRefresh(value => value + 1)}><Icon name="refresh" size={13} className={loading && modules !== null ? 'loading-spin' : undefined}/></button></div>
     {expanded && <div className={`graph-submodules-list ${selected ? 'managing' : ''}`}>
       {loading && modules === null && <p className="hint operation-wait" role="status"><span className="loading-spin"><Icon name="refresh" size={12}/></span>{t('Reading branch submodules…')}</p>}
       {error && <p className="inline-error" role="alert">{modules !== null && <>{t('Could not refresh submodules. Showing the last known state.')} </>}{t(error)}</p>}
       {bulk&&<div className="submodule-preview"><strong>{t(bulk==='initialize'?'Initialize all…':'Sync all…')}</strong>{bulkRows.map(row=><p key={row.sub.relationId}><code>{row.sub.path.display}</code> · {t(row.status)}{row.review&&<small> · {row.review.url}{'targetOid' in row.review&&` · ${row.review.targetOid.slice(0,12)}`}{'recoverCached' in row.review&&row.review.recoverCached&&` · ${t('Recover submodule')}`}</small>}</p>)}<div className="submodule-confirm"><button disabled={bulkBusy} onClick={()=>{setBulk(null);setBulkRows([]);}}>{t('Close')}</button><button className="primary" disabled={disabled||bulkBusy||!bulkRows.some(row=>row.status==='Ready')} onClick={()=>void applyBulk()}>{t('Apply reviewed submodules')}</button></div></div>}
       {selected==='add-registration'&&<SubmoduleLifecycle membershipId={membershipId} workspaceRepositories={workspaceRepositories} disabled={disabled} onBusyChange={onBusyChange} onDone={done} onClose={()=>setSelected(null)}/>}
-      {modules?.length === 0 && deletedRegistrations.length===0 && <p className="hint">{t('No submodules recorded in this checkout.')}</p>}
+      {modules?.length === 0 && deletedRegistrations.length===0 && declarations.length===0 && <p className="hint">{t('No submodules recorded in this checkout.')}</p>}
+      {declarations.map(item => {
+        const id = `declaration:${item.path.hex}`;
+        return <div key={id} className="branch-submodule">
+          {selected === id
+            ? <SubmoduleLifecycle membershipId={membershipId} selectedPath={item.path.display}
+                action={item.checkoutPresent ? 'stage' : 'download'} reviewOnOpen
+                disabled={disabled} onBusyChange={onBusyChange} onDone={done} onClose={() => setSelected(null)}/>
+            : <SubmoduleDeclarationRow declaration={item} disabled={disabled || loading || !!bulk || !!selected}
+                onReview={() => setSelected(id)}/>}
+        </div>;
+      })}
       {deletedRegistrations.map(file=><div className="branch-submodule" key={file.path.hex}>
-        {selected===`recover:${file.path.hex}`?<SubmoduleLifecycle membershipId={membershipId} removePath={file.path.display} indexAction="unstage" disabled={disabled} onBusyChange={onBusyChange} onDone={done} onClose={()=>setSelected(null)}/>:<div className="branch-submodule-row"><strong>{file.path.display}</strong><span className="branch-submodule-state">{t('Registration removal staged')}</span><button disabled={disabled||!!bulk||!!selected} onClick={()=>setSelected(`recover:${file.path.hex}`)}>{t('Restore registration…')}</button></div>}
+        {selected===`recover:${file.path.hex}`?<SubmoduleLifecycle membershipId={membershipId} selectedPath={file.path.display} action="unstage" disabled={disabled} onBusyChange={onBusyChange} onDone={done} onClose={()=>setSelected(null)}/>:<div className="branch-submodule-row"><strong>{file.path.display}</strong><span className="branch-submodule-state">{t('Registration removal staged')}</span><button disabled={disabled||!!bulk||!!selected} onClick={()=>setSelected(`recover:${file.path.hex}`)}>{t('Restore registration…')}</button></div>}
       </div>)}
       {modules?.map(sub => <div key={sub.relationId} className="branch-submodule" onContextMenu={event => { event.preventDefault(); if (!disabled&&!bulk){setIntent(null);setSelected(sub.relationId);} }}>
         {selected === sub.relationId ? <><div className="branch-submodule-toolbar"><strong>{sub.path.display}</strong><button disabled={disabled} onClick={() => {setSelected(null);setIntent(null);}}>{t('Back')}</button></div><SubmoduleEntry detailed pointerIntent={intent} membershipId={membershipId} submodule={sub} disabled={disabled} onOpen={onOpen} onBusyChange={onBusyChange} onDone={done} onFailure={onFailure}/></> : <div className="branch-submodule-row"><button className="branch-submodule-open" disabled={disabled || !sub.initialized || Boolean(sub.inspectionError)} title={sub.path.display} onClick={() => onOpen(sub.path)}><Icon name="layers" size={14}/><strong>{sub.path.display}</strong></button><span className="branch-submodule-state">{sub.inspectionError ? t('Status unavailable') : !sub.initialized ? t('Not initialized') : sub.dirty === null ? t('Status unavailable') : sub.dirty ? t('Uncommitted changes inside') : t('Files inside are clean')}{sub.initialized && sub.checkedOutOid !== sub.indexOid && <span>{t('Commit changed')}</span>}{sub.headOid !== sub.indexOid && <span>{t('Pointer staged')}</span>}{sub.detached && <span>{t('Detached HEAD')}</span>}</span>{!sub.inspectionError&&(!sub.initialized||sub.indexOid!==sub.checkedOutOid)&&<button disabled={disabled||Boolean(bulk)} onClick={()=>{setSelected(sub.relationId);setIntent({action:'restore',nonce:Date.now()});}}>{t(sub.initialized?'Restore recorded…':'Initialize…')}</button>}<button disabled={disabled||Boolean(bulk)} onClick={() => {setIntent(null);setSelected(sub.relationId);}} aria-label={t('Manage submodule {0}', [sub.path.display])}>{t('Manage…')}</button></div>}

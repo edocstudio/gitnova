@@ -2124,7 +2124,7 @@ SOFTWARE.
 
 
 Components / original relative paths:
-npm:rolldown@1.2.16 / LICENSE
+npm:rolldown@1.2.19 / LICENSE
 Text SHA-256: 23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734
 ------------------------------------------------------------------------
 MIT License
@@ -2184,7 +2184,7 @@ cargo:serde_core@1.0.229 / LICENSE-MIT
 cargo:serde_derive@1.0.229 / LICENSE-MIT
 cargo:serde_derive_internals@0.29.1 / LICENSE-MIT
 cargo:serde_derive_internals@0.30.0 / LICENSE-MIT
-cargo:serde_json@1.0.154 / LICENSE-MIT
+cargo:serde_json@1.0.157 / LICENSE-MIT
 cargo:serde_repr@0.1.21 / LICENSE-MIT
 cargo:servo_arc@0.4.3 / LICENSE-MIT
 cargo:syn@2.0.119 / LICENSE-MIT
@@ -6425,7 +6425,7 @@ cargo:serde_core@1.0.229 / LICENSE-APACHE
 cargo:serde_derive@1.0.229 / LICENSE-APACHE
 cargo:serde_derive_internals@0.29.1 / LICENSE-APACHE
 cargo:serde_derive_internals@0.30.0 / LICENSE-APACHE
-cargo:serde_json@1.0.154 / LICENSE-APACHE
+cargo:serde_json@1.0.157 / LICENSE-APACHE
 cargo:serde_repr@0.1.21 / LICENSE-APACHE
 cargo:serde_urlencoded@0.7.1 / LICENSE-APACHE
 cargo:syn@2.0.119 / LICENSE-APACHE
@@ -12356,7 +12356,7 @@ express Statement of Purpose.
 
 
 Components / original relative paths:
-npm:vite@8.3.6 / LICENSE.md
+npm:vite@8.3.7 / LICENSE.md
 Text SHA-256: a22152baa1aef74402443008e767e7c689a524c0909d19b0431d97f5ab066a13
 ------------------------------------------------------------------------
 # Vite core license

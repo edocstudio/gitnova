@@ -83,6 +83,7 @@ export const faqEntries = [
     "question": "What is a submodule?",
     "answer": "A submodule is a separate Git repository referenced by a recorded commit in its parent. Each parent branch can record a different commit. Recorded, staged and checked-out commits can differ. Dirty means files inside changed; Commit changed means the checkout differs from the recorded pointer. Detached HEAD is normal when checking out a recorded submodule commit."
   },
+  {"group": "Multiple repositories", "question": "How do I continue with just a .gitmodules file?", "answer": "Open History → Submodules. Use Review download… to check the source and Download submodule to check out its default branch. If the checkout already exists, start at Stage registration…. Review the commit, confirm staging and commit the parent in Working changes. If the file has several new declarations, stage .gitmodules separately first. Initialize… uses a commit already recorded by the parent."},
   {
     "group": "Multiple repositories",
     "question": "Should I restore a submodule or stage its pointer?",

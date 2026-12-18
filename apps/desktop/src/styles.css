@@ -590,6 +590,12 @@ main { display: flex; flex: 1; min-height: 0; }
 .branch-submodule-state { flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:6px;color:var(--muted); }
 .branch-submodule-state > span { color:var(--ink-e5bb74, #e5bb74); }
 .branch-submodule-row > button:last-child { flex:none;padding:4px 8px;font-size:10px; }
+.submodule-declaration { flex-wrap:wrap; padding-block:6px; }
+.submodule-declaration strong { max-width:100%; overflow-wrap:anywhere; }
+.submodule-declaration .branch-submodule-state { flex:1 1 135px; overflow-wrap:anywhere; }
+.working-submodule .submodule-declaration strong { flex-basis:100%; }
+.submodule-preview code, .submodule-preview p { overflow-wrap:anywhere; }
+.working-detail > .submodule-preview { max-height:40%; overflow:auto; flex-shrink:0; }
 .branch-submodule-toolbar { display:flex;align-items:center;justify-content:space-between;padding:7px 0;font-size:11px; }
 .branch-submodule .submodule-entry { padding:8px 4px;max-width:650px; }
 .branch-submodule .submodule-summary dl { max-width:430px; }

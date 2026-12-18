@@ -519,6 +519,19 @@ pub struct SubmoduleUpdatePreview {
 pub struct SubmoduleSnapshot {
     pub status: RepoStatus,
     pub submodules: Vec<Submodule>,
+    #[serde(default)]
+    pub declarations: Vec<SubmoduleDeclaration>,
+}
+
+/// A direct .gitmodules entry without a commit in either HEAD or the index.
+/// Never substitute a fabricated object ID in a normal submodule row.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SubmoduleDeclaration {
+    pub path: NativePath,
+    pub name: String,
+    pub checkout_present: bool,
+    pub blocked_reason: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
