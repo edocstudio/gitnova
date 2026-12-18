@@ -5,14 +5,14 @@ default-members = ["crates/gitnova-core", "crates/gitnova-search", "crates/gitno
 resolver = "2"
 
 [workspace.package]
-version = "1.27.0"
+version = "1.28.0"
 edition = "2021"
 license = "Apache-2.0"
 rust-version = "1.99.1"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = "1.0.157"
 uuid = { version = "1", features = ["v4", "serde"] }
 tempfile = "3"
 

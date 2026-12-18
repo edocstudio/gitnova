@@ -427,3 +427,98 @@ fn unstage_deleted_gitlink_with_unchanged_manifest_and_missing_checkout() {
     assert_eq!(children.len(), 1);
     assert!(!children[0].initialized);
 }
+
+#[test]
+fn staged_declarations_keep_manifest_and_unrelated_entries_when_only_one_link_changes() {
+    let f = fixture();
+    let manifest = "[submodule \"shared.path\"]\n\tpath = child\n\turl = ../source\n\
+                    [submodule \"shared.path.other\"]\n\tpath = sibling\n\turl = ../source\n";
+    fs::write(f.root.join(".gitmodules"), manifest).unwrap();
+    fs::write(f.root.join("prepared"), "preserve").unwrap();
+    git(
+        &f.root,
+        &["clone", "--", f.source.to_str().unwrap(), "child"],
+    );
+    // The other declaration needs its own explicit manifest review.
+    let pending = f
+        .app
+        .preview_submodule_lifecycle(&f.id, &request(&f, "stage"))
+        .unwrap_err();
+    assert!(pending.message.contains("Stage .gitmodules separately"));
+    assert!(git(&f.root, &["ls-files", ".gitmodules", "child"]).is_empty());
+    git(&f.root, &["add", ".gitmodules", "prepared"]);
+    let before = git(&f.root, &["ls-files", "--stage"]);
+    let stage = f
+        .app
+        .preview_submodule_lifecycle(&f.id, &request(&f, "stage"))
+        .unwrap();
+    assert_eq!(stage.registration_name.as_deref(), Some("shared.path"));
+    assert!(stage.manifest_before.is_none() && stage.manifest_after.is_none());
+    let receipt = f
+        .app
+        .change_submodule_lifecycle(&f.id, &stage.request, &stage.token)
+        .unwrap();
+    assert_eq!(receipt.status, "succeeded", "{receipt:?}");
+    assert_eq!(
+        git(&f.root, &["rev-parse", ":child"]),
+        git(&f.source, &["rev-parse", "HEAD"])
+    );
+    assert!(git(&f.root, &["ls-files", "sibling"]).is_empty());
+    assert_eq!(git(&f.root, &["show", ":prepared"]), "preserve");
+    assert_eq!(git(&f.root, &["show", ":.gitmodules"]), manifest.trim_end());
+    assert!(f.app.commit_preview(&f.id).is_ok());
+    fs::rename(f.root.join("child"), f._dir.path().join("saved-child")).unwrap();
+    let unstage = f
+        .app
+        .preview_submodule_lifecycle(&f.id, &request(&f, "unstage"))
+        .unwrap();
+    assert!(unstage.manifest_before.is_none() && unstage.manifest_after.is_none());
+    let receipt = f
+        .app
+        .change_submodule_lifecycle(&f.id, &unstage.request, &unstage.token)
+        .unwrap();
+    assert_eq!(receipt.status, "succeeded", "{receipt:?}");
+    assert_eq!(git(&f.root, &["ls-files", "--stage"]), before);
+    assert_eq!(
+        fs::read_to_string(f.root.join(".gitmodules")).unwrap(),
+        manifest
+    );
+    assert!(!f.root.join("child").exists());
+}
+
+#[test]
+fn declaration_stage_rejects_changed_origin_and_preserves_parent_config() {
+    let f = fixture();
+    let manifest = "[submodule \"shared\"]\n\tpath = child\n\turl = ../source\n";
+    fs::write(f.root.join(".gitmodules"), manifest).unwrap();
+    git(&f.root, &["add", ".gitmodules"]);
+    git(&f.root, &["commit", "-m", "Declaration only"]);
+    git(&f.root, &["config", "submodule.shared.url", "../preserved"]);
+    git(
+        &f.root,
+        &["clone", "--", f.source.to_str().unwrap(), "child"],
+    );
+    let stage = f
+        .app
+        .preview_submodule_lifecycle(&f.id, &request(&f, "stage"))
+        .unwrap();
+    assert!(stage.registration_name.is_none());
+    let child = f.root.join("child");
+    git(
+        &child,
+        &["remote", "set-url", "origin", f.root.to_str().unwrap()],
+    );
+    let result = f
+        .app
+        .change_submodule_lifecycle(&f.id, &stage.request, &stage.token);
+    assert!(result.is_err() || result.unwrap().status != "succeeded");
+    assert!(f
+        .app
+        .preview_submodule_lifecycle(&f.id, &request(&f, "stage"))
+        .is_err());
+    assert!(git(&f.root, &["ls-files", "child"]).is_empty());
+    assert_eq!(
+        git(&f.root, &["config", "submodule.shared.url"]),
+        "../preserved"
+    );
+}

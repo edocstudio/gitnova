@@ -12,7 +12,7 @@ use std::{
 fn err(message: &str) -> AppError {
     AppError::new("submodule_lifecycle", message)
 }
-fn bytes(path: &Path, limit: usize) -> Result<Option<Vec<u8>>> {
+pub(super) fn bytes(path: &Path, limit: usize) -> Result<Option<Vec<u8>>> {
     match fs::symlink_metadata(path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e.into()),
@@ -73,6 +73,9 @@ pub fn preview(
     root: &Path,
     request: &SubmoduleLifecycleRequest,
 ) -> Result<SubmoduleLifecyclePreview> {
+    if request.kind == "download" {
+        return crate::setup::preview(git, root, request);
+    }
     if ["stage", "unstage"].contains(&request.kind.as_str()) {
         return git.preview_registration_index(root, request);
     }
@@ -303,8 +306,73 @@ pub fn apply(
     request: &SubmoduleLifecycleRequest,
     token: &str,
 ) -> Result<()> {
-    if ["stage", "unstage"].contains(&request.kind.as_str()) {
+    if request.kind == "download" {
+        return crate::setup::apply(git, root, request, token);
+    }
+    if request.kind == "unstage" {
         return git.change_registration_index(root, request, token);
+    }
+    if request.kind == "stage" {
+        let review = git.preview_registration_index(root, request)?;
+        if review.registration_name.is_none() {
+            return git.change_registration_index(root, request, token);
+        }
+        let config_path = git.discover(root)?.common_dir.join("config");
+        let config = bytes(&config_path, 1024 * 1024)?;
+        let manifest_path = root.join(".gitmodules");
+        let manifest = bytes(&manifest_path, 65536)?;
+        let path = Path::new(&request.path);
+        let recovery = review.recovery_dir.to_path()?;
+        git.change_registration_index(root, request, token)?;
+        // The staged pointer is already published. Never retry or undo it if
+        // activation fails. Retain the original local config with the index.
+        let result = (|| {
+            if let Some(value) = &config {
+                private_file(&recovery.join("config"), value)?;
+            }
+            if bytes(&config_path, 1024 * 1024)? != config
+                || bytes(&manifest_path, 65536)? != manifest
+                || module_names(git, root)?.get(path) != review.registration_name.as_ref()
+                || git.optional_text(
+                    root,
+                    &[
+                        "rev-parse",
+                        "--verify",
+                        "--quiet",
+                        &format!(":{}", request.path),
+                    ],
+                )? != review.child_head
+            {
+                return Err(err(
+                    "The submodule declaration changed. Refresh and review again.",
+                ));
+            }
+            git.initialize_staged_registration(root, path)?;
+            let name = review
+                .registration_name
+                .as_deref()
+                .ok_or_else(|| err("Missing registration name."))?;
+            if git
+                .optional_text(
+                    root,
+                    &[
+                        "config",
+                        "--local",
+                        "--get",
+                        &format!("submodule.{name}.url"),
+                    ],
+                )?
+                .is_none()
+            {
+                return Err(err(
+                    "Check the path and URL in .gitmodules before continuing.",
+                ));
+            }
+            Ok(())
+        })();
+        return result.map_err(|e| AppError::new("operation_unknown",format!(
+            "The pointer was staged. Inspect the local submodule configuration and recovery directory {} before retrying. {}", recovery.display(),e.message
+        )));
     }
     let p = preview(git, root, request)?;
     if p.token != token {

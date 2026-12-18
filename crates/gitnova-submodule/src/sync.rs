@@ -1,7 +1,7 @@
 //! Selected-only URL synchronization. No fetch, update command, hook or checkout.
 use crate::checked_child;
 use gitnova_domain::*;
-use gitnova_git::{GitCli, RepositoryReader, StatusReader};
+use gitnova_git::{GitCli, RepositoryReader};
 use sha2::{Digest, Sha256};
 use std::{
     fs,
@@ -54,111 +54,6 @@ fn display(value: &str) -> String {
     }
     value.to_string()
 }
-fn child_remote(git: &GitCli, child: &Path) -> Result<String> {
-    if let Some(branch) = git.status(child)?.branch {
-        if let Some(remote) = git.optional_text(
-            child,
-            &["config", "--get", &format!("branch.{branch}.remote")],
-        )? {
-            if remote == "." {
-                return Err(err("This submodule tracks a local remote. Inspect its remote configuration before synchronizing URLs."));
-            }
-            return Ok(remote);
-        }
-    }
-    Ok("origin".into())
-}
-// Resolve only ordinary absolute sources. Native sync remains the writer; its
-// postconditions must compare raw values, never redacted presentation strings.
-pub(crate) fn resolved_url(git: &GitCli, parent: &Path, configured: &str) -> Result<String> {
-    if !configured.starts_with("../") && !configured.starts_with("./") {
-        git.validate_submodule_source(configured)?;
-        return Ok(configured.into());
-    }
-    if configured.contains(['\\', '?', '#']) || configured.chars().any(char::is_control) {
-        return Err(err(
-            "Unsupported relative submodule URL. Inspect the source with Git.",
-        ));
-    }
-    let remote = child_remote(git, parent)?;
-    let base = match git.optional_text(
-        parent,
-        &["config", "--get", &format!("remote.{remote}.url")],
-    )? {
-        Some(url) => url,
-        None => git
-            .text(parent, &["rev-parse", "--show-toplevel"])?
-            .trim_end_matches('\n')
-            .into(),
-    };
-    git.validate_submodule_source(&base)?;
-    let (prefix, path) = if let Some((scheme, rest)) = base.split_once("://") {
-        let (authority, path) = rest
-            .split_once('/')
-            .ok_or_else(|| err("The parent remote needs an absolute repository path."))?;
-        (format!("{scheme}://{authority}/"), path.to_string())
-    } else if Path::new(&base).is_absolute() {
-        // Git resolves URL components lexically; canonicalizing here would
-        // change a symlink/alias spelling and falsely report a partial sync.
-        let mut destination = PathBuf::from(&base);
-        for part in configured.split('/') {
-            match part {
-                "." => (),
-                ".." => {
-                    if !destination.pop() {
-                        return Err(err("Relative submodule URL escapes its local root."));
-                    }
-                }
-                "" => return Err(err("Empty relative URL components need manual inspection.")),
-                value => destination.push(value),
-            }
-        }
-        let value = destination
-            .to_str()
-            .ok_or_else(|| err("The source path is not UTF-8."))?;
-        #[cfg(windows)]
-        let value = value.replace('\\', "/");
-        #[cfg(not(windows))]
-        let value = value.to_owned();
-        git.validate_submodule_source(&value)?;
-        return Ok(value);
-    } else if let Some((host, path)) = base.split_once(':') {
-        if host.contains('/') || path.starts_with('/') {
-            return Err(err("This relative SSH URL needs manual inspection."));
-        }
-        (format!("{host}:"), path.to_string())
-    } else {
-        return Err(err(
-            "Relative submodule URLs require an absolute parent remote.",
-        ));
-    };
-    let mut parts = path
-        .trim_end_matches('/')
-        .split('/')
-        .map(str::to_owned)
-        .collect::<Vec<_>>();
-    if parts
-        .iter()
-        .any(|part| part.is_empty() || part == "." || part == "..")
-    {
-        return Err(err("The parent remote path needs manual normalization."));
-    }
-    for part in configured.split('/') {
-        match part {
-            "." => (),
-            ".." => {
-                if parts.pop().is_none() {
-                    return Err(err("Relative submodule URL escapes its remote root."));
-                }
-            }
-            "" => return Err(err("Empty relative URL components need manual inspection.")),
-            value => parts.push(value.into()),
-        }
-    }
-    let value = format!("{prefix}{}", parts.join("/"));
-    git.validate_submodule_source(&value)?;
-    Ok(value)
-}
 pub fn preview(git: &GitCli, root: &Path, sub: &Submodule) -> Result<SubmoduleSyncPreview> {
     let parent = parent(root, sub)?;
     let child = checked_child(&parent, &sub.relative_path.to_path()?)?;
@@ -192,7 +87,7 @@ pub fn preview(git: &GitCli, root: &Path, sub: &Submodule) -> Result<SubmoduleSy
     if !sub.initialized {
         blocked = Some("Initialize this submodule before synchronizing its URLs.".into());
     }
-    let url = resolved_url(git, &parent, &configured)?;
+    let url = git.resolve_submodule_source(&parent, &configured)?;
     let previous = git.optional_text(&parent, &["config", "--get", &key])?;
     let mut child_previous = None;
     let mut remote = None;
@@ -203,7 +98,7 @@ pub fn preview(git: &GitCli, root: &Path, sub: &Submodule) -> Result<SubmoduleSy
         if d.root.as_ref() != Some(&fs::canonicalize(&child)?) {
             return Err(err("The submodule checkout identity changed."));
         }
-        let name = child_remote(git, &child)?;
+        let name = git.submodule_remote(&child)?;
         child_previous =
             git.optional_text(&child, &["config", "--get", &format!("remote.{name}.url")])?;
         if child_previous.is_none() {
@@ -350,7 +245,7 @@ pub fn apply(git: &GitCli, root: &Path, sub: &Submodule, token: &str) -> Result<
             ],
         )?
         .ok_or_else(|| err("The recorded submodule URL disappeared."))?;
-    let expected_url = resolved_url(git, &parent, &configured)?;
+    let expected_url = git.resolve_submodule_source(&parent, &configured)?;
     git.synchronize_submodule_urls(&parent, &sub.relative_path.to_path()?)?;
     let now = git.optional_text(
         &parent,

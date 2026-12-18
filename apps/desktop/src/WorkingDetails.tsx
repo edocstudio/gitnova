@@ -5,14 +5,14 @@ import {CommitIdentityNotice} from './CommitIdentity';
 import { t, useLocale } from './i18n';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { api, errorMessage } from './api';
-import type { AmendPreview, MergeState, NativePath, Submodule, StashEntry, ChangedFile, CommitPreview, FilePreview, OperationReceipt, WorkingChanges } from './contracts';
+import type { AmendPreview, MergeState, NativePath, Submodule, SubmoduleDeclaration, StashEntry, ChangedFile, CommitPreview, FilePreview, OperationReceipt, WorkingChanges } from './contracts';
 import type { DockPatch } from './CommitDiffDock';
 import { findPatch, parseDiff } from './diff';
 import { Icon } from './Icons';
 import { RecordedActivityView } from './RecordedActivity';
 import { DiscardControls } from './DiscardControls';
 import type { SubmoduleIntent } from './SubmoduleEntry';
-import {SubmoduleLifecycle} from './SubmoduleLifecycle';
+import {SubmoduleDeclarationRow, SubmoduleLifecycle} from './SubmoduleLifecycle';
 import { SubmoduleEntry } from './SubmoduleEntry';
 import { StageAllControls } from './StageAllControls';
 import {VirtualFileRows} from './VirtualFileRows';
@@ -31,7 +31,7 @@ export function WorkingDetails({ operationState, stashConflict, stashLaunch, ini
   const [stageAllOpen,setStageAllOpen]=useState(false);
   const [discard, setDiscard] = useState<{path: NativePath | null; scope: 'unstaged' | 'all'} | null>(null);
   const [fileMenu, setFileMenu] = useState<{item: Entry; x: number; y: number} | null>(null);
-  const [registration,setRegistration]=useState<{path?:string;action:'stage'|'unstage'}|null>(null);
+  const [registration,setRegistration]=useState<{path?:string;action:'stage'|'unstage'|'download';direct?:boolean}|null>(null);
   const [pointerTarget,setPointerTarget]=useState<{path:NativePath;stage:boolean}|null>(null);
   const [pointerIntent, setPointerIntent] = useState<SubmoduleIntent | null>(null);
   const isSubmodule = (file: ChangedFile) => file.blockedReason === 'Submodule pointer writes need a separate reviewed workflow';
@@ -55,6 +55,30 @@ export function WorkingDetails({ operationState, stashConflict, stashLaunch, ini
     ...(file.staged ? [{ file, staged: true, key: `${file.path.hex}:staged` }] : []),
   ]) ?? [], [changes]);
   const entry = entries.find(e => e.key === selection);
+  const manifestSelected = entry?.file.path.display === '.gitmodules';
+  const nestedSelected = entry?.file.blockedReason === nestedDirectoryReason;
+  const [declarations, setDeclarations] = useState<SubmoduleDeclaration[] | null>(null);
+  useEffect(() => {
+    setDeclarations(null);
+    if (!entry || (!manifestSelected && !nestedSelected) || review || discard || stashOpen || registration) return;
+    let cancelled = false;
+    const folder = entry.file.path.display.replace(/\/$/, '');
+    void api.submoduleSnapshot(membershipId).then(snapshot => {
+      if (cancelled) return;
+      if (snapshot.status.head !== changes?.status.head || snapshot.status.branch !== changes?.status.branch) {
+        setError('Branch context changed. Refresh the graph to inspect its submodules.');
+        return;
+      }
+      const rows = snapshot.declarations ?? [];
+      setDeclarations(manifestSelected ? rows : rows.filter(item => item.path.display === folder));
+    }).catch(e => {
+      if (!cancelled) {
+        setError(errorMessage(e));
+        setDeclarations([]);
+      }
+    });
+    return () => { cancelled = true; };
+  }, [membershipId, selection, changes?.token, manifestSelected, nestedSelected, registration, review, discard, stashOpen]);
   const unmatchedReview = useMemo(() => { if (!review || review.truncated) return false; const patches = parseDiff(review.diff); return review.files.some(file => findPatch(patches, file.path) < 0); }, [review]);
   const stagedCount = entries.filter(item => item.staged).length;
   const reviewPerFile=Boolean(review?.truncated&&review.completeManifest);
@@ -157,11 +181,16 @@ export function WorkingDetails({ operationState, stashConflict, stashLaunch, ini
     {!review && !discard && <RecordedActivityView onBusyChange={onBusyChange} onRefresh={onRefresh} membershipId={membershipId} refreshKey={receipt ? `${receipt.id}:${receipt.status}` : ''} disabled={busy || externalBusy} />}
     <div className="working-files">{changes ? <>{group(false)}{group(true)}</> : <div className="quiet-state" role="status">{t("Reading working changes…")}</div>}</div>
     {fileMenu && <div className="working-file-menu" role="menu" aria-label={t('File actions')} style={{left:Math.max(8,Math.min(fileMenu.x,window.innerWidth-230)),top:Math.max(8,Math.min(fileMenu.y,window.innerHeight-130))}} onPointerDown={event => event.stopPropagation()}><button role="menuitem" disabled={onlyChildFiles(fileMenu.item) || Boolean(fileMenu.item.file.blockedReason && !isSubmodule(fileMenu.item.file))} onClick={() => { changeIndex(fileMenu.item); setFileMenu(null); }}>{isSubmodule(fileMenu.item.file) ? fileMenu.item.staged ? t('Unstage pointer…') : t('Stage pointer…') : fileMenu.item.staged ? t('Unstage file') : t('Stage file')}</button>{isSubmodule(fileMenu.item.file) ? <><button role="menuitem" onClick={() => {onOpenRelated(fileMenu.item.file.path);setFileMenu(null);}}>{t('Open submodule')}</button><button role="menuitem" onClick={() => {if(fileMenu.item.staged&&fileMenu.item.file.indexStatus==='D'){setRegistration({path:fileMenu.item.file.path.display,action:'unstage'});}else{setPointerIntent({action:'restore',nonce:Date.now()});}setFileMenu(null);}}>{t('Restore recorded…')}</button></> : <button role="menuitem" onClick={() => { setDiscard({path:fileMenu.item.file.path,scope:fileMenu.item.staged?'all':'unstaged'});setFileMenu(null); }}>{t('Discard file…')}</button>}</div>}
-    {!review&&!discard&&entry?.file.path.display==='.gitmodules'&&!registration&&<div className="working-submodule"><button disabled={busy||externalBusy} onClick={()=>setRegistration({action:entry.staged?'unstage':'stage'})}>{t(entry.staged?'Unstage registration…':'Stage registration…')}</button><p className="hint">{t('Registration changes should stage or unstage the manifest and selected gitlink together.')}</p></div>}
-    {registration&&!review&&!discard&&<SubmoduleLifecycle key={`${registration.action}:${registration.path??''}`} membershipId={membershipId} removePath={registration.path} indexAction={registration.action} disabled={busy||externalBusy} onBusyChange={onBusyChange} onClose={()=>setRegistration(null)} onDone={async result=>{onOperation(result);setReceipt(result);setRegistration(null);await onRefresh();}}/>}
+    {!review && !discard && !registration && (manifestSelected || nestedSelected) && declarations && declarations.length > 0 &&
+      <div className="working-submodule">{declarations.map(item =>
+        <SubmoduleDeclarationRow key={item.path.hex} declaration={item} disabled={busy || externalBusy}
+          onReview={() => setRegistration({action: item.checkoutPresent ? 'stage' : 'download', path: item.path.display, direct:true})}/>
+      )}</div>}
+    {!review && !discard && entry && manifestSelected && declarations?.length === 0 && !registration && <div className="working-submodule"><button disabled={busy||externalBusy} onClick={()=>setRegistration({action:entry.staged?'unstage':'stage'})}>{t(entry.staged?'Unstage registration…':'Stage registration…')}</button><p className="hint">{t('Registration changes should stage or unstage the manifest and selected gitlink together.')}</p></div>}
+    {registration&&!review&&!discard&&<SubmoduleLifecycle key={`${registration.action}:${registration.path??''}`} membershipId={membershipId} selectedPath={registration.path} action={registration.action} reviewOnOpen={registration.direct} disabled={busy||externalBusy} onBusyChange={onBusyChange} onClose={()=>setRegistration(null)} onDone={async result=>{onOperation(result);setReceipt(result);setRegistration(null);await onRefresh();}}/>}
     {pointerTarget&&<SubmodulePointerControls key={`${membershipId}:${pointerTarget.path.hex}:${pointerTarget.stage}`} membershipId={membershipId} path={pointerTarget.path} stage={pointerTarget.stage} disabled={busy||externalBusy} onBusyChange={onBusyChange} onFailure={onOperationError} onClose={()=>setPointerTarget(null)} onDone={async result=>{onOperation(result);setReceipt(result);await onRefresh();}}/>}
     {submodule && !registration && !discard && <div className="working-submodule"><SubmoduleEntry detailed pointerIntent={pointerIntent} membershipId={membershipId} submodule={submodule} disabled={busy || externalBusy || Boolean(review)} onOpen={onOpenRelated} onBusyChange={onBusyChange} onFailure={onOperationError} onDone={async result => { setPointerIntent(null); onOperation(result); setReceipt(result); await onRefresh(); }} /></div>}
-    {entry?.file.blockedReason && !submodule && <div className="notice working-blocked">{t(entry.file.blockedReason)}{!registration&&!discard&&entry.staged&&entry.file.indexStatus==='D'&&isSubmodule(entry.file)&&<button disabled={busy||externalBusy} onClick={()=>setRegistration({path:entry.file.path.display,action:'unstage'})}>{t('Restore registration…')}</button>}</div>}
+    {entry?.file.blockedReason && !submodule && !(nestedSelected && (declarations?.length || registration)) && <div className="notice working-blocked">{t(entry.file.blockedReason)}{!registration&&!discard&&entry.staged&&entry.file.indexStatus==='D'&&isSubmodule(entry.file)&&<button disabled={busy||externalBusy} onClick={()=>setRegistration({path:entry.file.path.display,action:'unstage'})}>{t('Restore registration…')}</button>}</div>}
     {stageAllOpen?<StageAllControls membershipId={membershipId} onClose={()=>setStageAllOpen(false)} onBusyChange={onBusyChange} onDone={async result=>{onOperation(result);setReceipt(result);await onRefresh();}}/>:discard && changes ? <DiscardControls key={`${discard.path?.hex ?? 'all'}:${discard.scope}`} membershipId={membershipId} changes={changes} initialPath={discard.path} initialScope={discard.scope} disabled={busy || externalBusy} onBusyChange={onBusyChange} onRecoverRegistration={path=>{setDiscard(null);setSelection(`${path.hex}:staged`);setRegistration({path:path.display,action:'unstage'});}} onInspect={(path, staged) => { setSelection(`${path.hex}:${staged ? 'staged' : 'working'}`); onInspect(); }} onClose={() => { setDiscard(null); requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('.change-file-row.active .changed-file')?.focus()); }} onDone={async result => { onOperation(result); setReceipt(result); try { await onRefresh(); } catch { setError('Discard result recorded. Refresh Working changes to inspect the current state.'); } }} /> : <form className={amend ? "commit-compose bounded-compose amending" : "commit-compose bounded-compose"} aria-label={review ? t("Review commit") : t("Prepare commit")} onSubmit={event => { event.preventDefault(); if (review) { if (!busy && !externalBusy && canCommitReview && !unmatchedReview && !amendBlocked) void perform(() => amendReview ? api.amendCommit(membershipId,amendReview.request,amendReview.token,acknowledgeRewrite) : api.commit(membershipId, draft, review.token)); } else void startReview(); }}>
       <div className="commit-compose-fields"><CommitIdentityNotice membershipId={membershipId} refreshKey={amendReview?.token??review?.token??changes?.token}/><ol className="commit-sequence" aria-label={t("Commit progress")}><li className={stagedCount === 0 ? 'current' : 'complete'}>{t("Changes")}</li><li className={stagedCount > 0 && !review ? 'current' : review ? 'complete' : ''}>{t("Staged")} <span>{stagedCount}</span></li><li className={review ? 'current' : ''}>{t("Commit")}</li></ol>
       <label className="amend-toggle"><input type="checkbox" checked={amend} disabled={busy||externalBusy||Boolean(review)||!amend&&(!changes?.status.head||!changes.status.branch)} onChange={event=>void toggleAmend(event.target.checked)}/>{t('Amend last commit')}</label>

@@ -183,6 +183,16 @@ Search → Follow file renames takes one regular file path at an exact local rev
 
 Compare branches across repositories also reads versioned gitlink dependencies at both tips. Registered child checkouts can provide forward, rollback or diverged ancestry and cached remote containment evidence. Unregistered children, changed URLs, missing objects, shallow history and time/output bounds remain unknown or partial. No CI approval, package/runtime compatibility or release-readiness verdict is inferred.
 
+### I have only .gitmodules. How do I continue?
+
+Open History → Submodules. Choose Review download… beside the folder, check
+the source and confirm Download submodule. With no recorded commit, GitNova
+downloads the source's default branch. If the child is already present, start
+with Stage registration…. Check the exact commit, confirm staging and review
+the parent commit in Working changes. If several declarations share an untracked
+.gitmodules file, review and stage that file separately first. A row with a
+recorded commit still uses Initialize… to check out that exact commit.
+
 ### Stage or unstage a pending submodule registration
 
 Select the added/deleted gitlink or .gitmodules in Working changes. Stage/Unstage registration reviews the complete manifest together with that selected pointer and updates only the parent index. Original staging is saved first; child files, commits and branches stay intact. Other semantic manifest changes require separate review.

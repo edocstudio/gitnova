@@ -739,7 +739,7 @@ pub fn apply(git: &GitCli, root: &Path, sub: &Submodule, mode: &str, token: &str
                     .ok_or_else(|| AppError::new("submodule", "Missing submodule name."))?,
             )?
             .ok_or_else(|| AppError::new("submodule", "Missing source URL."))?;
-            let source = crate::sync::resolved_url(git, &parent, &source)?;
+            let source = git.resolve_submodule_source(&parent, &source)?;
             git.initialize_recorded(&parent, &sub.relative_path.to_path()?, &source)?;
         }
     } else {

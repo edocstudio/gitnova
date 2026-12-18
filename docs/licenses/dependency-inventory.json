@@ -5,8 +5,8 @@
   "features": [
     "gitnova-desktop/custom-protocol"
   ],
-  "cargoLockSha256": "a20d423d09248cbe04235fc6225c5ed29451231006079298d2e26bd3af76651a",
-  "npmLockSha256": "be4a19d0f18c846122d5551d089f0c868cf1aa14348422eaf97b9cae9b1b1c20",
+  "cargoLockSha256": "a919fd5d31f77fc24b0ef6b44ed9884d227b278ea82160d6dd9a46c08689fbba",
+  "npmLockSha256": "25aafd8befc56882b7e159b019e78f0170e39274e90f04fa768a508f160f17b1",
   "auditComplete": false,
   "components": [
     {
@@ -4170,10 +4170,10 @@
       ]
     },
     {
-      "id": "cargo:serde_json@1.0.154",
+      "id": "cargo:serde_json@1.0.157",
       "ecosystem": "cargo",
       "name": "serde_json",
-      "version": "1.0.154",
+      "version": "1.0.157",
       "declaredLicense": "MIT OR Apache-2.0",
       "sourcePresent": true,
       "classification": "resolved graph including runtime/build/development; actual binary contribution not classified",
@@ -6171,6 +6171,36 @@
       ]
     },
     {
+      "id": "npm:@emnapi/core@2.0.0-beta.2",
+      "ecosystem": "npm",
+      "name": "@emnapi/core",
+      "version": "2.0.0-beta.2",
+      "declaredLicense": "MIT",
+      "sourcePresent": false,
+      "classification": "development/build candidate",
+      "licenseFiles": []
+    },
+    {
+      "id": "npm:@emnapi/runtime@2.0.0-beta.2",
+      "ecosystem": "npm",
+      "name": "@emnapi/runtime",
+      "version": "2.0.0-beta.2",
+      "declaredLicense": "MIT",
+      "sourcePresent": false,
+      "classification": "development/build candidate",
+      "licenseFiles": []
+    },
+    {
+      "id": "npm:@emnapi/wasi-threads@2.2.0",
+      "ecosystem": "npm",
+      "name": "@emnapi/wasi-threads",
+      "version": "2.2.0",
+      "declaredLicense": "MIT",
+      "sourcePresent": false,
+      "classification": "development/build candidate",
+      "licenseFiles": []
+    },
+    {
       "id": "npm:@jridgewell/resolve-uri@3.1.2",
       "ecosystem": "npm",
       "name": "@jridgewell/resolve-uri",
@@ -6379,6 +6409,16 @@
       ]
     },
     {
+      "id": "npm:@napi-rs/wasm-runtime@1.2.6",
+      "ecosystem": "npm",
+      "name": "@napi-rs/wasm-runtime",
+      "version": "1.2.6",
+      "declaredLicense": "MIT",
+      "sourcePresent": false,
+      "classification": "development/build candidate",
+      "licenseFiles": []
+    },
+    {
       "id": "npm:@oxc-project/types@0.156.0",
       "ecosystem": "npm",
       "name": "@oxc-project/types",
@@ -6416,150 +6456,160 @@
       ]
     },
     {
-      "id": "npm:@rolldown/binding-android-arm-eabi@1.2.16",
+      "id": "npm:@rolldown/binding-android-arm-eabi@1.2.19",
       "ecosystem": "npm",
       "name": "@rolldown/binding-android-arm-eabi",
-      "version": "1.2.16",
+      "version": "1.2.19",
       "declaredLicense": "MIT",
       "sourcePresent": false,
       "classification": "development/build candidate",
       "licenseFiles": []
     },
     {
-      "id": "npm:@rolldown/binding-android-arm64@1.2.16",
+      "id": "npm:@rolldown/binding-android-arm64@1.2.19",
       "ecosystem": "npm",
       "name": "@rolldown/binding-android-arm64",
-      "version": "1.2.16",
+      "version": "1.2.19",
       "declaredLicense": "MIT",
       "sourcePresent": false,
       "classification": "development/build candidate",
       "licenseFiles": []
     },
     {
-      "id": "npm:@rolldown/binding-darwin-arm64@1.2.16",
+      "id": "npm:@rolldown/binding-darwin-arm64@1.2.19",
       "ecosystem": "npm",
       "name": "@rolldown/binding-darwin-arm64",
-      "version": "1.2.16",
+      "version": "1.2.19",
       "declaredLicense": "MIT",
       "sourcePresent": true,
       "classification": "development/build candidate",
       "licenseFiles": []
     },
     {
-      "id": "npm:@rolldown/binding-darwin-x64@1.2.16",
+      "id": "npm:@rolldown/binding-darwin-x64@1.2.19",
       "ecosystem": "npm",
       "name": "@rolldown/binding-darwin-x64",
-      "version": "1.2.16",
+      "version": "1.2.19",
       "declaredLicense": "MIT",
       "sourcePresent": false,
       "classification": "development/build candidate",
       "licenseFiles": []
     },
     {
-      "id": "npm:@rolldown/binding-freebsd-x64@1.2.16",
+      "id": "npm:@rolldown/binding-freebsd-x64@1.2.19",
       "ecosystem": "npm",
       "name": "@rolldown/binding-freebsd-x64",
-      "version": "1.2.16",
+      "version": "1.2.19",
       "declaredLicense": "MIT",
       "sourcePresent": false,
       "classification": "development/build candidate",
       "licenseFiles": []
     },
     {
-      "id": "npm:@rolldown/binding-linux-arm-gnueabihf@1.2.16",
+      "id": "npm:@rolldown/binding-linux-arm-gnueabihf@1.2.19",
       "ecosystem": "npm",
       "name": "@rolldown/binding-linux-arm-gnueabihf",
-      "version": "1.2.16",
+      "version": "1.2.19",
       "declaredLicense": "MIT",
       "sourcePresent": false,
       "classification": "development/build candidate",
       "licenseFiles": []
     },
     {
-      "id": "npm:@rolldown/binding-linux-arm64-gnu@1.2.16",
+      "id": "npm:@rolldown/binding-linux-arm64-gnu@1.2.19",
       "ecosystem": "npm",
       "name": "@rolldown/binding-linux-arm64-gnu",
-      "version": "1.2.16",
+      "version": "1.2.19",
       "declaredLicense": "MIT",
       "sourcePresent": false,
       "classification": "development/build candidate",
       "licenseFiles": []
     },
     {
-      "id": "npm:@rolldown/binding-linux-arm64-musl@1.2.16",
+      "id": "npm:@rolldown/binding-linux-arm64-musl@1.2.19",
       "ecosystem": "npm",
       "name": "@rolldown/binding-linux-arm64-musl",
-      "version": "1.2.16",
+      "version": "1.2.19",
       "declaredLicense": "MIT",
       "sourcePresent": false,
       "classification": "development/build candidate",
       "licenseFiles": []
     },
     {
-      "id": "npm:@rolldown/binding-linux-ppc64-gnu@1.2.16",
+      "id": "npm:@rolldown/binding-linux-ppc64-gnu@1.2.19",
       "ecosystem": "npm",
       "name": "@rolldown/binding-linux-ppc64-gnu",
-      "version": "1.2.16",
+      "version": "1.2.19",
       "declaredLicense": "MIT",
       "sourcePresent": false,
       "classification": "development/build candidate",
       "licenseFiles": []
     },
     {
-      "id": "npm:@rolldown/binding-linux-s390x-gnu@1.2.16",
+      "id": "npm:@rolldown/binding-linux-s390x-gnu@1.2.19",
       "ecosystem": "npm",
       "name": "@rolldown/binding-linux-s390x-gnu",
-      "version": "1.2.16",
+      "version": "1.2.19",
       "declaredLicense": "MIT",
       "sourcePresent": false,
       "classification": "development/build candidate",
       "licenseFiles": []
     },
     {
-      "id": "npm:@rolldown/binding-linux-x64-gnu@1.2.16",
+      "id": "npm:@rolldown/binding-linux-x64-gnu@1.2.19",
       "ecosystem": "npm",
       "name": "@rolldown/binding-linux-x64-gnu",
-      "version": "1.2.16",
+      "version": "1.2.19",
       "declaredLicense": "MIT",
       "sourcePresent": false,
       "classification": "development/build candidate",
       "licenseFiles": []
     },
     {
-      "id": "npm:@rolldown/binding-linux-x64-musl@1.2.16",
+      "id": "npm:@rolldown/binding-linux-x64-musl@1.2.19",
       "ecosystem": "npm",
       "name": "@rolldown/binding-linux-x64-musl",
-      "version": "1.2.16",
+      "version": "1.2.19",
       "declaredLicense": "MIT",
       "sourcePresent": false,
       "classification": "development/build candidate",
       "licenseFiles": []
     },
     {
-      "id": "npm:@rolldown/binding-openharmony-arm64@1.2.16",
+      "id": "npm:@rolldown/binding-openharmony-arm64@1.2.19",
       "ecosystem": "npm",
       "name": "@rolldown/binding-openharmony-arm64",
-      "version": "1.2.16",
+      "version": "1.2.19",
       "declaredLicense": "MIT",
       "sourcePresent": false,
       "classification": "development/build candidate",
       "licenseFiles": []
     },
     {
-      "id": "npm:@rolldown/binding-win32-arm64-msvc@1.2.16",
+      "id": "npm:@rolldown/binding-wasm32-wasi@1.2.19",
+      "ecosystem": "npm",
+      "name": "@rolldown/binding-wasm32-wasi",
+      "version": "1.2.19",
+      "declaredLicense": "MIT",
+      "sourcePresent": false,
+      "classification": "development/build candidate",
+      "licenseFiles": []
+    },
+    {
+      "id": "npm:@rolldown/binding-win32-arm64-msvc@1.2.19",
       "ecosystem": "npm",
       "name": "@rolldown/binding-win32-arm64-msvc",
-      "version": "1.2.16",
+      "version": "1.2.19",
       "declaredLicense": "MIT",
       "sourcePresent": false,
       "classification": "development/build candidate",
       "licenseFiles": []
     },
     {
-      "id": "npm:@rolldown/binding-win32-x64-msvc@1.2.16",
+      "id": "npm:@rolldown/binding-win32-x64-msvc@1.2.19",
       "ecosystem": "npm",
       "name": "@rolldown/binding-win32-x64-msvc",
-      "version": "1.2.16",
+      "version": "1.2.19",
       "declaredLicense": "MIT",
       "sourcePresent": false,
       "classification": "development/build candidate",
@@ -6737,6 +6787,16 @@
           "sha256": "9dd42ea92cff2ede5cd477cbfcce051b2d0115c0ac7f368ee88cb545055dff1d"
         }
       ]
+    },
+    {
+      "id": "npm:@tybys/wasm-util@0.10.5",
+      "ecosystem": "npm",
+      "name": "@tybys/wasm-util",
+      "version": "0.10.5",
+      "declaredLicense": "MIT",
+      "sourcePresent": false,
+      "classification": "development/build candidate",
+      "licenseFiles": []
     },
     {
       "id": "npm:@types/chai@5.2.3",
@@ -7556,10 +7616,10 @@
       ]
     },
     {
-      "id": "npm:rolldown@1.2.16",
+      "id": "npm:rolldown@1.2.19",
       "ecosystem": "npm",
       "name": "rolldown",
-      "version": "1.2.16",
+      "version": "1.2.19",
       "declaredLicense": "MIT",
       "sourcePresent": true,
       "classification": "development/build candidate",
@@ -7668,6 +7728,16 @@
       ]
     },
     {
+      "id": "npm:tslib@2.9.1",
+      "ecosystem": "npm",
+      "name": "tslib",
+      "version": "2.9.1",
+      "declaredLicense": "0BSD",
+      "sourcePresent": false,
+      "classification": "development/build candidate",
+      "licenseFiles": []
+    },
+    {
       "id": "npm:typescript@7.0.2",
       "ecosystem": "npm",
       "name": "typescript",
@@ -7689,10 +7759,10 @@
       ]
     },
     {
-      "id": "npm:vite@8.3.6",
+      "id": "npm:vite@8.3.7",
       "ecosystem": "npm",
       "name": "vite",
-      "version": "8.3.6",
+      "version": "8.3.7",
       "declaredLicense": "MIT",
       "sourcePresent": true,
       "classification": "development/build candidate",
@@ -8381,63 +8451,83 @@
       "reason": "Missing license declaration or collected license text; manual review required."
     },
     {
-      "component": "npm:@rolldown/binding-android-arm-eabi@1.2.16",
+      "component": "npm:@emnapi/core@2.0.0-beta.2",
       "reason": "Source not installed/cached for this target; license files not inspected."
     },
     {
-      "component": "npm:@rolldown/binding-android-arm64@1.2.16",
+      "component": "npm:@emnapi/runtime@2.0.0-beta.2",
       "reason": "Source not installed/cached for this target; license files not inspected."
     },
     {
-      "component": "npm:@rolldown/binding-darwin-arm64@1.2.16",
+      "component": "npm:@emnapi/wasi-threads@2.2.0",
+      "reason": "Source not installed/cached for this target; license files not inspected."
+    },
+    {
+      "component": "npm:@napi-rs/wasm-runtime@1.2.6",
+      "reason": "Source not installed/cached for this target; license files not inspected."
+    },
+    {
+      "component": "npm:@rolldown/binding-android-arm-eabi@1.2.19",
+      "reason": "Source not installed/cached for this target; license files not inspected."
+    },
+    {
+      "component": "npm:@rolldown/binding-android-arm64@1.2.19",
+      "reason": "Source not installed/cached for this target; license files not inspected."
+    },
+    {
+      "component": "npm:@rolldown/binding-darwin-arm64@1.2.19",
       "reason": "Missing license declaration or collected license text; manual review required."
     },
     {
-      "component": "npm:@rolldown/binding-darwin-x64@1.2.16",
+      "component": "npm:@rolldown/binding-darwin-x64@1.2.19",
       "reason": "Source not installed/cached for this target; license files not inspected."
     },
     {
-      "component": "npm:@rolldown/binding-freebsd-x64@1.2.16",
+      "component": "npm:@rolldown/binding-freebsd-x64@1.2.19",
       "reason": "Source not installed/cached for this target; license files not inspected."
     },
     {
-      "component": "npm:@rolldown/binding-linux-arm-gnueabihf@1.2.16",
+      "component": "npm:@rolldown/binding-linux-arm-gnueabihf@1.2.19",
       "reason": "Source not installed/cached for this target; license files not inspected."
     },
     {
-      "component": "npm:@rolldown/binding-linux-arm64-gnu@1.2.16",
+      "component": "npm:@rolldown/binding-linux-arm64-gnu@1.2.19",
       "reason": "Source not installed/cached for this target; license files not inspected."
     },
     {
-      "component": "npm:@rolldown/binding-linux-arm64-musl@1.2.16",
+      "component": "npm:@rolldown/binding-linux-arm64-musl@1.2.19",
       "reason": "Source not installed/cached for this target; license files not inspected."
     },
     {
-      "component": "npm:@rolldown/binding-linux-ppc64-gnu@1.2.16",
+      "component": "npm:@rolldown/binding-linux-ppc64-gnu@1.2.19",
       "reason": "Source not installed/cached for this target; license files not inspected."
     },
     {
-      "component": "npm:@rolldown/binding-linux-s390x-gnu@1.2.16",
+      "component": "npm:@rolldown/binding-linux-s390x-gnu@1.2.19",
       "reason": "Source not installed/cached for this target; license files not inspected."
     },
     {
-      "component": "npm:@rolldown/binding-linux-x64-gnu@1.2.16",
+      "component": "npm:@rolldown/binding-linux-x64-gnu@1.2.19",
       "reason": "Source not installed/cached for this target; license files not inspected."
     },
     {
-      "component": "npm:@rolldown/binding-linux-x64-musl@1.2.16",
+      "component": "npm:@rolldown/binding-linux-x64-musl@1.2.19",
       "reason": "Source not installed/cached for this target; license files not inspected."
     },
     {
-      "component": "npm:@rolldown/binding-openharmony-arm64@1.2.16",
+      "component": "npm:@rolldown/binding-openharmony-arm64@1.2.19",
       "reason": "Source not installed/cached for this target; license files not inspected."
     },
     {
-      "component": "npm:@rolldown/binding-win32-arm64-msvc@1.2.16",
+      "component": "npm:@rolldown/binding-wasm32-wasi@1.2.19",
       "reason": "Source not installed/cached for this target; license files not inspected."
     },
     {
-      "component": "npm:@rolldown/binding-win32-x64-msvc@1.2.16",
+      "component": "npm:@rolldown/binding-win32-arm64-msvc@1.2.19",
+      "reason": "Source not installed/cached for this target; license files not inspected."
+    },
+    {
+      "component": "npm:@rolldown/binding-win32-x64-msvc@1.2.19",
       "reason": "Source not installed/cached for this target; license files not inspected."
     },
     {
@@ -8482,6 +8572,10 @@
     },
     {
       "component": "npm:@tauri-apps/cli-win32-x64-msvc@2.12.4",
+      "reason": "Source not installed/cached for this target; license files not inspected."
+    },
+    {
+      "component": "npm:@tybys/wasm-util@0.10.5",
       "reason": "Source not installed/cached for this target; license files not inspected."
     },
     {
@@ -8598,6 +8692,10 @@
     },
     {
       "component": "npm:lightningcss-win32-x64-msvc@1.33.0",
+      "reason": "Source not installed/cached for this target; license files not inspected."
+    },
+    {
+      "component": "npm:tslib@2.9.1",
       "reason": "Source not installed/cached for this target; license files not inspected."
     }
   ],

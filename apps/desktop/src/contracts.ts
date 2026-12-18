@@ -100,7 +100,8 @@ export interface CloneOutcome { id: string; workspaceId: string; source: string;
 
 export interface SubmodulePointerPreview { version: number; submodule: Submodule; stage: boolean; targetOid: string; parentStatus: RepoStatus; blockedReason: string | null; token: string }
 
-export interface SubmoduleSnapshot { status: RepoStatus; submodules: Submodule[] }
+export interface SubmoduleDeclaration { path: NativePath; name: string; checkoutPresent: boolean; blockedReason: string | null }
+export interface SubmoduleSnapshot { status: RepoStatus; submodules: Submodule[]; declarations: SubmoduleDeclaration[] }
 
 export type TagRequest = {kind:'create';name:string;oid:string;annotation:string|null}|{kind:'push';name:string;oid:string;remote:string};
 export interface TagPreview {request:TagRequest;objectOid:string|null;commitOid:string;annotation:string|null;tagger:string|null;destination:string|null;remoteOid:string|null;alreadyPublished:boolean;token:string;blockedReason:string|null}
@@ -175,7 +176,7 @@ export interface InvestigationPage { hits: CommitSearchHit[]; evidence: Investig
 export interface GitCommitIdentity {name:string;email:string}
 export interface CommitIdentityContext {repository?:boolean;identity:GitCommitIdentity;connection:HostProfile|null}
 
-export interface SubmoduleLifecycleRequest {kind:'add'|'remove'|'stage'|'unstage';path:string;source:string;id:string}
+export interface SubmoduleLifecycleRequest {kind:'add'|'remove'|'stage'|'unstage'|'download';path:string;source:string;id:string}
 export interface SubmoduleLifecyclePreview { manifestBefore?:string|null; manifestAfter?:string|null;request:SubmoduleLifecycleRequest;branch:string|null;childHead:string|null;download:boolean;registrationName?:string|null;recoveryDir:NativePath;token:string;blockedReason:string|null}
 
 export interface StaleLockPreview {path:NativePath;ownerPid:number|null;exists:boolean;token:string;blockedReason:string|null}

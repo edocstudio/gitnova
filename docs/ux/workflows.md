@@ -146,6 +146,13 @@ and recorded-checkout actions. Parent commit, parent index and child checkout
 remain separate. Switching the parent branch refreshes this list without moving
 the child checkout. See ADR 0029 for read lifecycle and bounded layout.
 
+If the direct .gitmodules declaration has no gitlink in either HEAD or the
+index, show it in this same group. A recorded commit does not exist yet.
+Review the resolved source and path, then download the default branch without
+staging. Stage registration reviews the checked-out commit separately. An
+existing checkout starts at this second step. Keep staged removals in their
+recovery workflow. Never include declarations in Initialize all.
+
 ## Diverged Pull
 
 After fetching, a divergent current branch offers Review merge in the same Pull

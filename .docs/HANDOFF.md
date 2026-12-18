@@ -4,6 +4,22 @@ Updated: 2026-12-18 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
 first. This checkpoint supplements the latest user request and live Git/process
 state. Communicate with this user in Thai.
 
+## Submodule setup and dependency updates 1.28.0
+
+Branch `feat/submodule-setup-hardening` from `e6547dd`. History and Working
+changes show direct .gitmodules declarations with no HEAD or index gitlink.
+Review the resolved download first, then stage the chosen commit and initialize
+the local registration. Existing checkouts go to staging. A recorded link still
+uses Initialize, and staged deletions keep the recovery workflow. New manifests
+with several entries require a separate review and staging of .gitmodules.
+See [the dependency review](../docs/audits/2026-12-18-dependencies.md) for
+Vite and serde_json patches, CSP restrictions and six remaining maintenance
+advisories. npm audit reported zero. OSV checked 557 public Cargo package versions.
+Passed 86 targeted Rust integration cases, TypeScript, 113 frontend unit tests
+and 15 distinct Playwright cases with disposable repositories and real Git.
+Desktop 1.28.0 checked via plist, executable comparison, signature and embedded
+UI. Local ad-hoc build only. No live remote or native WebView end-to-end tests.
+
 ## Faster history and background refresh 1.27.0
 
 Branch `perf/history-refresh-branches` from `0f8c062`. Graph and tracking

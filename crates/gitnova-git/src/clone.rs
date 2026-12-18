@@ -61,8 +61,8 @@ pub(crate) fn validate_clone_source(value: &str) -> Result<String> {
 }
 
 impl GitCli {
-    pub fn preview_clone(&self, request: &CloneRequest) -> Result<ClonePreview> {
-        let source = validate_clone_source(request.source.trim())?;
+    fn effective_clone_source(&self, value: &str) -> Result<String> {
+        let source = validate_clone_source(value)?;
         let sandbox = tempfile::tempdir()?;
         // --get-url is configuration-only; previews never contact the source.
         let effective = self.text(sandbox.path(), &["ls-remote", "--get-url", "--", &source])?;
@@ -77,6 +77,10 @@ impl GitCli {
                 "Chained URL rewrites require manual inspection before cloning.",
             ));
         }
+        Ok(effective)
+    }
+    pub fn preview_clone(&self, request: &CloneRequest) -> Result<ClonePreview> {
+        let source = self.effective_clone_source(request.source.trim())?;
         let destination = Path::new(&request.destination);
         if request.destination.len() > 8192
             || !destination.is_absolute()
@@ -127,7 +131,7 @@ impl GitCli {
         let destination = NativePath::new(&destination);
         let request = CloneRequest {
             workspace_id: request.workspace_id.clone(),
-            source: effective,
+            source,
             destination: request.destination.clone(),
         };
         let token = format!(
@@ -158,6 +162,10 @@ impl GitCli {
         let destination = preview.destination.to_path()?;
         // Exclusive reservation: never adopt an existing directory, even if empty.
         fs::create_dir(&destination)?;
+        self.clone_into(destination, preview.request.source)
+    }
+
+    fn clone_into(&self, destination: std::path::PathBuf, source: String) -> Result<()> {
         let sandbox = tempfile::tempdir()?;
         let empty_template = sandbox.path().join("empty-template");
         fs::create_dir(&empty_template)?;
@@ -192,7 +200,7 @@ impl GitCli {
         args.push(template);
         args.extend([
             "--".into(),
-            preview.request.source.into(),
+            source.into(),
             crate::process::git_path(&destination)?,
         ]);
         run_clone(sandbox.path(), &args)?;
@@ -205,5 +213,100 @@ impl GitCli {
             ));
         }
         Ok(())
+    }
+}
+
+fn occupied() -> AppError {
+    AppError::new(
+        "clone_destination",
+        "The destination contains files or another repository. Inspect it before continuing.",
+    )
+}
+
+// A declared child may need intermediate folders or an existing empty leaf.
+// Never relax the exclusive destination requirement for ordinary Clone.
+impl GitCli {
+    pub fn preview_declared_clone(
+        &self,
+        root: &Path,
+        relative: &Path,
+        source: &str,
+    ) -> Result<String> {
+        let relative = crate::working::relative(&NativePath::new(relative))?;
+        let source = validate_clone_source(source)?;
+        if self.effective_clone_source(&source)? != source {
+            return Err(AppError::new(
+                "clone_source",
+                "A URL rewrite changes this source. Review your Git configuration first.",
+            ));
+        }
+        let root = fs::canonicalize(root)?;
+        let mut current = root.clone();
+        let destination = root.join(&relative);
+        let mut hash = Sha256::new();
+        hash.update(NativePath::new(&destination).hex);
+        hash.update([0]);
+        hash.update(source.as_bytes());
+        for component in relative.components() {
+            current.push(component);
+            let metadata = match fs::symlink_metadata(&current) {
+                Ok(m) if m.is_dir() && !m.file_type().is_symlink() => m,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => break,
+                Err(e) => return Err(e.into()),
+                _ => return Err(occupied()),
+            };
+            if fs::canonicalize(&current)? != current
+                || fs::symlink_metadata(current.join(".git")).is_ok()
+                || (current == destination && fs::read_dir(&current)?.next().is_some())
+            {
+                return Err(occupied());
+            }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::MetadataExt;
+                hash.update(metadata.dev().to_be_bytes());
+                hash.update(metadata.ino().to_be_bytes());
+            }
+            #[cfg(not(unix))]
+            {
+                let _ = metadata;
+                hash.update(crate::file_identity::directory(&current)?);
+            }
+        }
+        Ok(format!("{:x}", hash.finalize()))
+    }
+
+    pub fn clone_declared_child(
+        &self,
+        root: &Path,
+        relative: &Path,
+        source: &str,
+        token: &str,
+    ) -> Result<()> {
+        if self.preview_declared_clone(root, relative, source)? != token {
+            return Err(AppError::new(
+                "stale_preview",
+                "The submodule declaration changed. Refresh and review again.",
+            ));
+        }
+        let mut dest = fs::canonicalize(root)?;
+        for component in relative.components() {
+            dest.push(component);
+            match fs::symlink_metadata(&dest) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => fs::create_dir(&dest)?,
+                Ok(meta)
+                    if meta.is_dir()
+                        && !meta.file_type().is_symlink()
+                        && fs::canonicalize(&dest)? == dest =>
+                {
+                    ()
+                }
+                _ => return Err(occupied()),
+            }
+        }
+        if fs::read_dir(&dest)?.next().is_some() {
+            return Err(occupied());
+        }
+        self.clone_into(dest, source.to_owned())
     }
 }
