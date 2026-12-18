@@ -31,7 +31,17 @@ function callProgress<T>(command:string,args:Record<string,unknown>,onProgress?:
   const channel=new Channel<WorkProgress>(onProgress);
   return call<T>(command,{...args,onProgress:channel}).finally(()=>{channel.onmessage=()=>{};});
 }
+// Serialize setup and teardown so an old checkout cannot replace the active watch.
+let watchQueue = Promise.resolve();
+function watchRepository(membershipId: string | null, changed: (healthy: boolean) => void) {
+  const request = watchQueue.then(() => call<void>('watch_repository', {
+    membershipId, events: new Channel<boolean>(changed),
+  }));
+  watchQueue = request.catch(() => {});
+  return request;
+}
 export const api = {
+  watchRepository,
   hotfixCandidate: (membershipId: string, request: import('./HotfixReview').HotfixRequest) => call<string>('hotfix_candidate', {membershipId, request}),
   previewHotfix: (membershipId: string, request: import('./HotfixReview').HotfixRequest) => call<import('./HotfixReview').HotfixPlan>('preview_hotfix', {membershipId, request}),
   prepareHotfix: (membershipId: string, request: import('./HotfixReview').HotfixRequest, expected: import('./HotfixReview').HotfixPlan) => call<OperationReceipt>('prepare_hotfix', {membershipId, request, expected}),

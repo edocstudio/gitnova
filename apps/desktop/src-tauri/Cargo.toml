@@ -17,6 +17,7 @@ gitnova-core = { path = "../../../crates/gitnova-core" }
 gitnova-ipc = { path = "../../../crates/gitnova-ipc" }
 portable-pty = "0.9.0"
 tempfile.workspace = true
+notify = "8"
 
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }

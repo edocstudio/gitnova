@@ -4,6 +4,7 @@ mod browser;
 mod command_slots;
 mod native_ci;
 mod terminal;
+mod repository_watch;
 use gitnova_core::Application;
 use gitnova_ipc::*;
 use std::{path::PathBuf, sync::Arc};
@@ -618,6 +619,15 @@ async fn open_related(
     path: NativePath,
 ) -> Result<Catalog, AppError> {
     run(state, move |a| a.open_related(&membership_id, &path)).await
+}
+
+#[tauri::command]
+async fn watch_repository(
+    state: State<'_>,
+    membership_id: Option<String>,
+    events: tauri::ipc::Channel<bool>,
+) -> Result<(), AppError> {
+    run(state, move |app| repository_watch::replace(app, membership_id, events)).await
 }
 
 #[tauri::command]
@@ -1726,6 +1736,7 @@ fn commands<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
         local_branches,
         preview_branch_switch,
         switch_branch,
+        watch_repository,
         repository_snapshot,
         working_changes,
         working_file_text,

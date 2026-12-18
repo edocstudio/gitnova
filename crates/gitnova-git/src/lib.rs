@@ -491,30 +491,41 @@ impl GitCli {
     /// key only; callers still recheck fingerprint after loading the page.
     /// Nothing here authorizes a write or retains repository state across calls.
     pub fn graph_read_keys(&self, path: &Path) -> Result<(String, Option<String>)> {
+        let (fingerprint, tracking, _) = self.graph_observation(path)?;
+        Ok((fingerprint, tracking))
+    }
+
+    pub fn graph_observation(&self, path: &Path) -> Result<(String, Option<String>, String)> {
         let (git_dir, common_dir) = self.display_git_directories(path)?;
-        let fingerprint = self.fingerprint_at(path, &common_dir)?;
+        let raw = self.ref_listing(path)?;
+        let fingerprint = self.fingerprint_at(path, &common_dir, &raw)?;
         // Tracking is optional display metadata, as in the graph caller before
         // this optimization. Its failure must not hide readable history.
         let tracking = self
             .tracking_display_key_at(path, &fingerprint, &git_dir)
             .ok();
-        Ok((fingerprint, tracking))
+        Ok((fingerprint, tracking, raw))
     }
     pub fn fingerprint(&self, path: &Path) -> Result<String> {
-        self.fingerprint_at(path, &self.path(path, "--git-common-dir")?)
+        self.fingerprint_at(
+            path,
+            &self.path(path, "--git-common-dir")?,
+            &self.ref_listing(path)?,
+        )
     }
-    fn fingerprint_at(&self, path: &Path, common_dir: &Path) -> Result<String> {
+    fn ref_listing(&self, path: &Path) -> Result<String> {
+        self.text(path, &["show-ref", "--head"]).or_else(|e| {
+            if e.code == "git_exit_1" {
+                Ok(String::new())
+            } else {
+                Err(e)
+            }
+        })
+    }
+    fn fingerprint_at(&self, path: &Path, common_dir: &Path, raw: &str) -> Result<String> {
         use std::hash::{Hash, Hasher};
         let mut hash = std::collections::hash_map::DefaultHasher::new();
-        self.text(path, &["show-ref", "--head"])
-            .or_else(|e| {
-                if e.code == "git_exit_1" {
-                    Ok(String::new())
-                } else {
-                    Err(e)
-                }
-            })?
-            .hash(&mut hash);
+        raw.hash(&mut hash);
         // show-ref --head already includes the resolved HEAD, including detached
         // HEAD. A second rev-parse spawned another Git process for identical data.
         self.optional_text(path, &["symbolic-ref", "--quiet", "HEAD"])?
@@ -900,6 +911,79 @@ impl GitCli {
         } else if self.refs(path)?.is_empty() {
             return Ok(vec![]);
         }
+        self.read_history(path, offset, count, head, None)
+    }
+
+    /// Reuse the exact refs observed for the cursor. Tags and custom namespaces
+    /// may need peeling or Git-specific traversal, so retain Git's normal path.
+    pub fn graph_history(
+        &self,
+        path: &Path,
+        offset: usize,
+        head: Option<&str>,
+        listing: &str,
+    ) -> Result<(Vec<Commit>, Vec<GitRef>)> {
+        let mut refs = Vec::new();
+        let mut tips = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for line in listing.lines() {
+            let (oid, name) = line
+                .split_once(' ')
+                .ok_or_else(|| AppError::new("git_parse", "Invalid graph ref"))?;
+            if name == "HEAD" || name.starts_with("refs/gitnova/recovery/") {
+                continue;
+            }
+            if !name.starts_with("refs/heads/")
+                && !name.starts_with("refs/remotes/")
+                && name != "refs/stash"
+            {
+                return Ok((
+                    self.history_with_observed_head(path, offset, 101, head)?,
+                    self.refs(path)?,
+                ));
+            }
+            validate_oid(oid)?;
+            refs.push(GitRef {
+                name: name.into(),
+                oid: oid.into(),
+                object_oid: None,
+            });
+            if name != "refs/stash" && seen.insert(oid) {
+                tips.extend_from_slice(oid.as_bytes());
+                tips.push(b'\n');
+            }
+        }
+        if offset > 1_000_000 {
+            return Err(AppError::new(
+                "pagination",
+                "History range exceeds its bounded budget.",
+            ));
+        }
+        if let Some(oid) = head {
+            validate_oid(oid)?;
+            if seen.insert(oid) {
+                tips.extend_from_slice(oid.as_bytes());
+                tips.push(b'\n');
+            }
+        }
+        let commits = if tips.is_empty() {
+            Vec::new()
+        } else if refs.len() < 100 || tips.len() > 2 * 1024 * 1024 {
+            self.history_with_observed_head(path, offset, 101, head)?
+        } else {
+            self.read_history(path, offset, 101, head, Some(&tips))?
+        };
+        Ok((commits, refs))
+    }
+
+    fn read_history(
+        &self,
+        path: &Path,
+        offset: usize,
+        count: usize,
+        head: Option<&str>,
+        tips: Option<&[u8]>,
+    ) -> Result<Vec<Commit>> {
         let mut args: Vec<OsString> = [
             "log",
             "--date-order",
@@ -907,27 +991,36 @@ impl GitCli {
             "--no-decorate",
             "-z",
             "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%s",
-            "--single-worktree",
-            "--exclude=refs/stash",
-            "--exclude=refs/gitnova/recovery/*",
-            "--all",
         ]
         .iter()
         .map(OsString::from)
         .collect();
         args.push(format!("--skip={offset}").into());
         args.push(format!("--max-count={count}").into());
-        if head.is_some() {
-            args.push("HEAD".into());
+        if tips.is_some() {
+            args.push("--stdin".into());
+        } else {
+            args.extend(
+                [
+                    "--single-worktree",
+                    "--exclude=refs/stash",
+                    "--exclude=refs/gitnova/recovery/*",
+                    "--all",
+                ]
+                .into_iter()
+                .map(OsString::from),
+            );
+            if head.is_some() {
+                args.push("HEAD".into());
+            }
         }
         args.push("--".into());
-        let bytes = self
-            .read(
-                path,
-                &args.iter().map(OsString::as_os_str).collect::<Vec<_>>(),
-                DEFAULT_LIMIT,
-            )?
-            .bytes;
+        let args = args.iter().map(OsString::as_os_str).collect::<Vec<_>>();
+        let bytes = match tips {
+            Some(input) => self.read_input(path, &args, input, DEFAULT_LIMIT)?,
+            None => self.read(path, &args, DEFAULT_LIMIT)?,
+        }
+        .bytes;
         let mut fields: Vec<&[u8]> = bytes.split(|b| *b == 0).collect();
         if fields.last() == Some(&&b""[..]) {
             fields.pop();

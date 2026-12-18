@@ -196,14 +196,50 @@ export function App() {
     setLockRecovery(null); sequence.current++; setSearchOpen(false); setGraphIntent(null); setGraphBusy(false); setError(''); setSyncError(''); setDetail(null); setRelated({ subs: [], trees: [], error: '', loading: false });
     if (!selectedId) return;
     const initialLoad = !sessionRef.current[selectedId] ? load(selectedId) : null;
-    let cancelled = false; let checking = false;
+    let cancelled = false;
+    let checking = false;
+    let pending = false;
+    let retry: number | undefined;
     const check = async () => {
-      if (checking || cancelled || writingRef.current || document.visibilityState !== 'visible') return; checking = true;
-      try { const initial = await initialLoad; if (cancelled) return; await refreshWorking(selectedId, false, initial?.fingerprint); if (!cancelled) setSyncError(''); } catch (e) { if (!cancelled) setSyncError(errorMessage(e)); } finally { checking = false; }
+      if (cancelled || document.visibilityState !== 'visible') return;
+      if (checking) { pending = true; return; }
+      if (writingRef.current) {
+        window.clearTimeout(retry);
+        retry = window.setTimeout(check, 1000);
+        return;
+      }
+      checking = true;
+      try { const initial = await initialLoad; if (cancelled) return; await refreshWorking(selectedId, false, initial?.fingerprint); if (!cancelled) setSyncError(''); } catch (e) { if (!cancelled) setSyncError(errorMessage(e)); } finally {
+        checking = false;
+        if (pending && !cancelled) {
+          pending = false;
+          window.clearTimeout(retry);
+          retry = window.setTimeout(check, 300);
+        }
+      }
     };
-    void check(); const timer = window.setInterval(() => void check(), 5000);
+    void check();
+    let timer = window.setInterval(check, 5000);
+    const fallback = () => {
+      if (cancelled) return;
+      window.clearInterval(timer);
+      timer = window.setInterval(check, 5000);
+    };
+    void api.watchRepository(selectedId, healthy => {
+      if (!healthy) fallback();
+      void check();
+    }).then(() => {
+      if (cancelled) return;
+      window.clearInterval(timer);
+      timer = window.setInterval(check, 30000);
+    }, fallback);
     window.addEventListener('focus', check); document.addEventListener('visibilitychange', check);
-    return () => { cancelled = true; window.clearInterval(timer); window.removeEventListener('focus', check); document.removeEventListener('visibilitychange', check); };
+    return () => {
+      cancelled = true;
+      window.clearTimeout(retry);
+      window.clearInterval(timer);
+      void api.watchRepository(null, () => {}).catch(() => {});
+      window.removeEventListener('focus', check); document.removeEventListener('visibilitychange', check); };
   }, [selectedId, load, refreshWorking]);
   useEffect(() => {
     if (!selectedId || !menu) return;
