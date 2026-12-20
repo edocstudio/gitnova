@@ -297,10 +297,7 @@ impl GitCli {
                 Ok(meta)
                     if meta.is_dir()
                         && !meta.file_type().is_symlink()
-                        && fs::canonicalize(&dest)? == dest =>
-                {
-                    ()
-                }
+                        && fs::canonicalize(&dest)? == dest => {}
                 _ => return Err(occupied()),
             }
         }
