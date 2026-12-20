@@ -2,322 +2,19 @@ name: checks
 on:
   push:
     tags: ['v*']
-  workflow_call:
-    inputs:
-      release_profile:
-        type: boolean
-        default: false
-      windows_only:
-        description: Run the full Windows checks and installer lifecycle without other OS jobs
-        type: boolean
-        default: false
 permissions:
   contents: read
 jobs:
-  core:
-    timeout-minutes: ${{ matrix.os == 'windows-latest' && 120 || 90 }}
-    env:
-      CARGO_BUILD_JOBS: 2
-      RUST_TEST_THREADS: ${{ matrix.os == 'windows-latest' && 2 || 1 }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(inputs.windows_only && '["windows-latest"]' || '["ubuntu-latest","macos-latest","windows-latest"]') }}
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v6
-        with:
-          python-version-file: .python-version
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: 1.99.1
-          components: rustfmt, clippy
-      - name: Linux core credential-store dependencies
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libdbus-1-dev libssl-dev pkg-config
-      - name: Isolate CI Git configuration
-        run: python apps/desktop/scripts/prepare-ci-home.py
-      - run: cargo fmt --all -- --check
-      - run: cargo clippy --workspace --exclude gitnova-desktop --all-targets --locked -- -D warnings
-      - run: cargo test --workspace --exclude gitnova-desktop --locked --no-fail-fast
-  desktop:
-    if: ${{ !inputs.windows_only }}
-    runs-on: macos-latest
-    timeout-minutes: 90
-    env:
-      CARGO_BUILD_JOBS: 2
-      RUST_TEST_THREADS: 1
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v6
-        with:
-          python-version-file: .python-version
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: 1.99.1
-          components: clippy
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: apps/desktop/package-lock.json
-      - run: npm ci
-        working-directory: apps/desktop
-      - name: Isolate CI Git configuration
-        run: python apps/desktop/scripts/prepare-ci-home.py
-      - run: npm run build
-        working-directory: apps/desktop
-      - run: npm test
-        working-directory: apps/desktop
-      - name: CI home isolation checks
-        run: python apps/desktop/scripts/test_prepare_ci_home.py
-      - name: Packaging evidence checks
-        run: node --test scripts/alpha-artifact.test.mjs scripts/check-prerequisites.test.mjs scripts/prepare-release.test.mjs
-        working-directory: apps/desktop
-      - name: Pinned license evidence checks
-        run: python apps/desktop/scripts/test_inventory_licenses.py
-      - name: AppImage native notice checks
-        run: python apps/desktop/scripts/test_verify_linux_notices.py
-      - run: cargo clippy -p gitnova-desktop --locked -- -D warnings
-      - run: cargo test -p gitnova-desktop --locked
-      - run: cargo build -p gitnova-desktop --locked
-      - run: npx playwright install chromium
-        working-directory: apps/desktop
-      - run: npm run test:e2e
-        working-directory: apps/desktop
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: native-platform-test-results-macos
-          if-no-files-found: ignore
-          path: apps/desktop/test-results/
-      - name: Collect macOS target license evidence
-        shell: bash
-        run: |
-          cargo fetch --locked
-          host=$(rustc -vV | sed -n 's/^host: //p')
-          python3 apps/desktop/scripts/inventory-licenses.py --target "$host"
-      - name: Build local macOS app
-        if: ${{ !inputs.release_profile }}
-        run: npm run build:local
-        working-directory: apps/desktop
-      - name: Build release-profile macOS app
-        if: ${{ inputs.release_profile }}
-        run: npm run build:release
-        working-directory: apps/desktop
-      - name: Verify packaged macOS native startup
-        shell: bash
-        run: |
-          profile="${{ inputs.release_profile && 'release' || 'debug' }}"
-          mkdir -p target/alpha-evidence
-          ditto -c -k --keepParent "target/$profile/bundle/macos/GitNova.app" target/alpha-evidence/GitNova-macos.zip
-          mkdir "$RUNNER_TEMP/gitnova-macos-candidate"
-          ditto -x -k target/alpha-evidence/GitNova-macos.zip "$RUNNER_TEMP/gitnova-macos-candidate"
-          executable="$RUNNER_TEMP/gitnova-macos-candidate/GitNova.app/Contents/MacOS/gitnova-desktop"
-          node apps/desktop/scripts/smoke-local.mjs --executable "$executable" --bridge target/debug/examples/ui_bridge --artifact target/alpha-evidence/GitNova-macos.zip --report target/alpha-evidence/macos-acceptance.json
-          node apps/desktop/scripts/alpha-artifact.mjs --executable "$executable" --artifact target/alpha-evidence/GitNova-macos.zip --acceptance target/alpha-evidence/macos-acceptance.json --resources "$RUNNER_TEMP/gitnova-macos-candidate/GitNova.app/Contents/Resources" --output target/alpha-evidence/macos-artifact.json --profile "$profile"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: gitnova-native-macos
-          if-no-files-found: error
-          path: target/alpha-evidence/
-  desktop-platform:
-    name: desktop (${{ matrix.os }}, shard ${{ matrix.shard }}/${{ matrix.shards }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include: >-
-          ${{ fromJSON(inputs.windows_only &&
-          '[{"os":"windows-latest","shard":1,"shards":4,"package":true},{"os":"windows-latest","shard":2,"shards":4,"package":false},{"os":"windows-latest","shard":3,"shards":4,"package":false},{"os":"windows-latest","shard":4,"shards":4,"package":false}]' ||
-          '[{"os":"ubuntu-24.04","shard":1,"shards":1,"package":true},{"os":"windows-latest","shard":1,"shards":4,"package":true},{"os":"windows-latest","shard":2,"shards":4,"package":false},{"os":"windows-latest","shard":3,"shards":4,"package":false},{"os":"windows-latest","shard":4,"shards":4,"package":false}]') }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
-    env:
-      CARGO_BUILD_JOBS: 2
-      RUST_TEST_THREADS: 1
-      APPIMAGE_EXTRACT_AND_RUN: 1
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v6
-        with:
-          python-version-file: .python-version
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: 1.99.1
-          components: clippy
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-          cache-dependency-path: apps/desktop/package-lock.json
-      - name: Linux desktop dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libdbus-1-dev zenity xdg-utils xvfb gnome-keyring dbus-x11 fonts-noto-core gnupg
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: native-desktop-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'apps/desktop/src-tauri/Cargo.toml') }}
-          restore-keys: native-desktop-${{ runner.os }}-
-      - run: npm ci
-        working-directory: apps/desktop
-      - name: Isolate CI Git configuration
-        run: python apps/desktop/scripts/prepare-ci-home.py
-      - run: npm run build
-        working-directory: apps/desktop
-      - run: cargo clippy -p gitnova-desktop --all-targets --locked -- -D warnings
-      - name: Linux native IPC and PTY tests
-        if: runner.os == 'Linux'
-        run: xvfb-run -a cargo test -p gitnova-desktop --locked -- --test-threads=1
-      - name: Windows native IPC and PTY tests
-        if: runner.os == 'Windows'
-        run: cargo test -p gitnova-desktop --locked -- --test-threads=1
-      - name: CI home isolation checks
-        run: python apps/desktop/scripts/test_prepare_ci_home.py
-      - name: Packaging evidence checks
-        run: node --test scripts/alpha-artifact.test.mjs scripts/check-prerequisites.test.mjs scripts/prepare-release.test.mjs
-        working-directory: apps/desktop
-      - name: Pinned license evidence checks
-        run: python apps/desktop/scripts/test_inventory_licenses.py
-      - name: Frontend unit tests
-        run: npm test -- --maxWorkers=1
-        working-directory: apps/desktop
-      - name: Install browser test runtime
-        run: npx playwright install --with-deps chromium
-        working-directory: apps/desktop
-      # One worker per runner. Fully-parallel registration lets Playwright shard
-      # individual tests from graph.spec.ts; it does not add workers here.
-      # Every shard must pass before the reusable workflow can approve assembly.
-      - name: All graph workflows against real temporary Git repositories
-        run: npm run test:e2e -- --workers=1 --max-failures=${{ matrix.shards > 1 && '0' || '1' }} ${{ matrix.shards > 1 && '--fully-parallel' || '' }} --shard=${{ matrix.shard }}/${{ matrix.shards }}
-        working-directory: apps/desktop
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: native-platform-test-results-${{ matrix.os }}-${{ matrix.shard }}
-          if-no-files-found: ignore
-          path: apps/desktop/test-results/
-      - name: Windows Credential Manager isolation test
-        if: runner.os == 'Windows' && matrix.package
-        run: cargo test -p gitnova-hosting platform_store_round_trip --locked -- --ignored --test-threads=1
-      - name: Linux Secret Service isolation test
-        if: runner.os == 'Linux'
-        run: |
-          dbus-run-session -- bash -euc 'printf "fixture-keyring-password" | gnome-keyring-daemon --unlock --components=secrets; cargo test -p gitnova-hosting platform_store_round_trip --locked -- --ignored --test-threads=1'
-      - name: Collect native target license evidence
-        if: matrix.package
-        shell: bash
-        run: |
-          cargo fetch --locked
-          host=$(rustc -vV | sed -n 's/^host: //p')
-          python apps/desktop/scripts/inventory-licenses.py --target "$host"
-      - name: Build isolated native acceptance bridge
-        if: matrix.package
-        run: cargo build -p gitnova-core --example ui_bridge --locked
-      - name: Clear stale native installer bundles
-        if: matrix.package
-        shell: bash
-        # Cargo cache can contain installers for an older app version. Keep the
-        # compiled cache/bridge, but only verify and upload this run's bundles.
-        run: rm -rf -- target/release/bundle
-      - name: Build native installers
-        if: matrix.package
-        run: npm run build:desktop
-        working-directory: apps/desktop
-      - name: Verify Debian install, reinstall and removal
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          bash apps/desktop/scripts/check-debian-install.sh target/release/bundle/deb/*.deb target/debug/examples/ui_bridge target/alpha-evidence
-      - name: Verify packaged AppImage attribution
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          image=$(realpath target/release/bundle/appimage/*.AppImage)
-          mkdir "$RUNNER_TEMP/gitnova-appimage"
-          (cd "$RUNNER_TEMP/gitnova-appimage" && "$image" --appimage-extract > /dev/null)
-          python apps/desktop/scripts/verify-linux-notices.py --root "$RUNNER_TEMP/gitnova-appimage/squashfs-root" --artifact "$image" --output target/alpha-evidence/appimage-native-notices.json
-          mapfile -t texts < <(find "$RUNNER_TEMP/gitnova-appimage" -path '*/licenses/LICENSE')
-          test "${#texts[@]}" -eq 1
-          resources=$(dirname "$(dirname "${texts[0]}")")
-          node apps/desktop/scripts/verify-platform-resources.mjs "$resources"
-          # Use the distributed entrypoint: AppRun sets up the bundled runtime.
-          # Launching usr/bin directly bypasses its library/environment setup.
-          executable="$RUNNER_TEMP/gitnova-appimage/squashfs-root/AppRun"
-          test -x "$executable"
-          dbus-run-session -- xvfb-run -a node apps/desktop/scripts/smoke-local.mjs --executable "$executable" --bridge target/debug/examples/ui_bridge --artifact "$image" --report target/alpha-evidence/appimage-acceptance.json
-          node apps/desktop/scripts/alpha-artifact.mjs --executable "$executable" --artifact "$image" --acceptance target/alpha-evidence/appimage-acceptance.json --resources "$resources" --output target/alpha-evidence/appimage-artifact.json
-      - name: Verify installed Windows attribution
-        if: runner.os == 'Windows' && matrix.package
-        shell: pwsh
-        run: |
-          $installer = Get-Item target/release/bundle/nsis/*.exe
-          $destination = Join-Path $env:RUNNER_TEMP 'gitnova-installer-test'
-          $process = Start-Process -FilePath $installer.FullName -ArgumentList '/S',"/D=$destination" -Wait -PassThru
-          if ($process.ExitCode -ne 0) { throw 'Installer failed' }
-          node apps/desktop/scripts/verify-platform-resources.mjs $destination
-          if ($LASTEXITCODE -ne 0) { throw 'Installed attribution verification failed' }
-          New-Item -ItemType Directory -Force target/alpha-evidence | Out-Null
-          $binary = Get-ChildItem -Path $destination -Filter gitnova-desktop.exe -Recurse
-          if (@($binary).Count -ne 1) { throw 'Expected exactly one installed app executable' }
-          node apps/desktop/scripts/smoke-local.mjs --executable $binary.FullName --bridge target/debug/examples/ui_bridge.exe --artifact $installer.FullName --report target/alpha-evidence/windows-acceptance.json
-          if ($LASTEXITCODE -ne 0) { throw 'Installed native acceptance failed' }
-          node apps/desktop/scripts/alpha-artifact.mjs --executable $binary.FullName --artifact $installer.FullName --acceptance target/alpha-evidence/windows-acceptance.json --resources $destination --output target/alpha-evidence/windows-artifact.json
-          if ($LASTEXITCODE -ne 0) { throw 'Candidate evidence verification failed' }
-          # Exercise the exact installer's repair path without running a second
-          # app instance. This does not test migration from a prior version.
-          $before = (Get-FileHash -Algorithm SHA256 $binary.FullName).Hash
-          $repair = Start-Process -FilePath $installer.FullName -ArgumentList '/S',"/D=$destination" -Wait -PassThru
-          if ($repair.ExitCode -ne 0) { throw 'Installer repair failed' }
-          if ((Get-FileHash -Algorithm SHA256 $binary.FullName).Hash -ne $before) { throw 'Repair changed the candidate executable' }
-          node apps/desktop/scripts/verify-platform-resources.mjs $destination
-          if ($LASTEXITCODE -ne 0) { throw 'Reinstalled attribution verification failed' }
-          $uninstaller = Join-Path $destination 'uninstall.exe'
-          if (-not (Test-Path -LiteralPath $uninstaller)) { throw 'Installed uninstaller missing' }
-          # NSIS _?= must be last; it keeps the uninstaller in place so -Wait
-          # observes completion instead of a temporary self-copy process.
-          $removed = Start-Process -FilePath $uninstaller -ArgumentList '/S',"_?=$destination" -Wait -PassThru
-          if ($removed.ExitCode -ne 0) { throw 'Uninstaller failed' }
-          if (Test-Path -LiteralPath $binary.FullName) { throw 'Uninstaller left the app executable' }
-          if (Test-Path -LiteralPath (Join-Path $destination 'licenses/LICENSE')) { throw 'Uninstaller left packaged license resources' }
-          $lifecycle = @{
-            schemaVersion = 1; kind = 'gitnova-installer-lifecycle'; passed = $true
-            artifact = $installer.Name; artifactSha256 = (Get-FileHash -Algorithm SHA256 $installer.FullName).Hash.ToLowerInvariant()
-            checks = @('nsis-install', 'installed-native-acceptance', 'same-version-reinstall', 'nsis-uninstall')
-            limitations = @('Previous-version migration and manual GUI acceptance are not covered.')
-          }
-          $lifecycle | ConvertTo-Json -Depth 4 | Set-Content -Encoding utf8 target/alpha-evidence/windows-lifecycle.json
-      - name: Verify Linux embedded UI
-        if: runner.os == 'Linux'
-        run: xvfb-run -a target/release/gitnova-desktop --verify-bundle
-      - name: Verify Windows embedded UI
-        if: runner.os == 'Windows' && matrix.package
-        shell: pwsh
-        run: |
-          $process = Start-Process -FilePath target/release/gitnova-desktop.exe -ArgumentList '--verify-bundle' -Wait -PassThru
-          if ($process.ExitCode -ne 0) { throw 'Embedded UI verification failed' }
-      - uses: actions/upload-artifact@v4
-        if: matrix.package
-        with:
-          name: gitnova-native-${{ matrix.os }}
-          if-no-files-found: error
-          path: |
-            target/release/bundle/nsis/*.exe
-            target/release/bundle/deb/*.deb
-            target/release/bundle/appimage/*.AppImage
-            target/alpha-evidence/*.json
-            docs/licenses/dependency-inventory.json
-            docs/licenses/third-party-license-evidence.txt
+  native-checks:
+    uses: ./.github/workflows/native-checks.yml
+    with:
+      release_profile: false
+      windows_only: false
 
   publish-release:
     name: Publish stable GitHub Release
-    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted && !inputs.release_profile
-    needs: [core, desktop, desktop-platform]
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted && needs.native-checks.result == 'success'
+    needs: native-checks
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -332,9 +29,15 @@ jobs:
           set -euo pipefail
           [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 0
           commit=$(gh api "repos/$GH_REPO/commits/refs%2Ftags%2F$TAG" --jq .sha)
-          [[ "$commit" == "$GITHUB_SHA" ]]
+          if [[ "$commit" != "$GITHUB_SHA" ]]; then
+            echo "::error::The tag no longer points to the checked commit."
+            exit 1
+          fi
           version=$(gh api "repos/$GH_REPO/contents/apps/desktop/package.json?ref=$commit" --jq .content | base64 -d | jq -er .version)
-          [[ "$TAG" == "v$version" ]]
+          if [[ "$TAG" != "v$version" ]]; then
+            echo "::error::The tag does not match the checked package version."
+            exit 1
+          fi
           if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft); then
             [[ "$draft" == false ]] || { echo "An existing draft needs review."; exit 1; }
             exit 0

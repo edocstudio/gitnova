@@ -9,9 +9,11 @@ target-specific dependency/asset terms visible.
 
 ## 1. Build and test exact candidates
 
-Commit the reviewed changes through the normal protected-branch PR flow. Run
-**Actions → release candidate → Run workflow** on that exact reviewed ref.
-Keep `validation_scope` at `full` to prepare installers. The optional
+After merging the reviewed changes, use a new version tag at that commit.
+In **Actions → release candidate → Run workflow**, select that `v` tag.
+An older tag still uses the workflows from its original commit.
+Keep `validation_scope` at `full` and leave `draft_tag` empty to prepare
+installers as workflow artifacts. The optional
 `windows-regressions` scope runs focused native path/worktree/submodule and
 stash UI diagnostics on Windows; it skips full validation, assembly and draft
 release creation. Passing diagnostics is not release approval. Run `full`
@@ -21,9 +23,9 @@ Leave `sign_linux` false until the owner key is configured. Linux can be
 distributed as unsigned build without GPG; a missing key is not itself a Linux
 installation blocker. Unsigned downloads must retain their publisher-authenticity
 warning. License review and native acceptance remain separate requirements.
-The workflow reuses
-the full three-platform checks without weakening any existing checks, then uses
-release-profile packaging on all targets. Ordinary CI retains its macOS debug
+The manual and tag workflows share the read-only
+[native checks](../../.github/workflows/native-checks.yml). Full manual runs
+use release-profile packaging on all targets. Tag checks retain the macOS debug
 candidate path. `npm run build:release` is the native-host candidate build command;
 collect the matching target license inventory first as described in
 [platform prerequisites](../platforms.md).
@@ -106,10 +108,15 @@ unsigned build if the owner explicitly accepts the documented limitations.
 
 ## 4. Owner publication and website handoff
 
-For a concrete installer handoff, create a version tag such as
-`v1.0.1` at the reviewed source commit, run **release candidate** on that
-tag, and enter the same tag in `draft_tag`. Leave `sign_linux` false for the
-unsigned build route. After all three-platform checks and release builds pass,
+Pushing a stable `vX.Y.Z` tag that matches the project version triggers the
+[tag workflow](../../.github/workflows/ci.yml). After checks pass, its separate
+publication job creates a public release with generated notes and no installers.
+Leave `draft_tag` empty for this route to avoid a duplicate release.
+
+For a draft prerelease, use a matching alpha tag such as `v1.0.1-alpha.1` at
+the reviewed 1.0.1 commit with no existing release. Run **release candidate**
+on that tag and enter the same tag in `draft_tag`. Leave `sign_linux` false
+for unsigned builds. After all three-platform checks and release builds pass,
 the optional draft job validates the package hashes and resolves the existing
 tag (including annotated tags) to the tested commit before creating a draft.
 It never creates/moves tags, overwrites existing release assets or publishes.

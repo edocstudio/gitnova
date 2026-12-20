@@ -42,8 +42,10 @@ repository root after the frontend build.
 cargo clippy -p gitnova-desktop --all-targets --locked -- -D warnings
 ```
 
-The [version tag workflow](.github/workflows/ci.yml) runs the full platform
-matrix and handles release packaging and publication.
+The [version tag workflow](.github/workflows/ci.yml) and the manual
+[release candidate workflow](.github/workflows/release-candidate.yml) share
+read-only native checks. Only the tag workflow publishes stable release notes.
+See [release candidates](docs/contributing/release-candidates.md) for installers.
 
 Run one suite at a time. Start with the integration target affected by your change rather than repeatedly running every suite.
 
@@ -73,7 +75,7 @@ npx playwright install chromium
 npm run test:e2e -- --grep '<workflow name>' --workers=1
 ```
 
-The test transport uses real Git repositories and Rust services but emulates the browser/native IPC connection. It does not certify the native WebView or live hosting credentials. Desktop compilation requires the platform's Tauri dependencies. See the [full verification reference](docs/implementation.md#verify) and [CI workflow](.github/workflows/ci.yml) for broader checks.
+The test transport uses real Git repositories and Rust services but emulates the browser/native IPC connection. It does not certify the native WebView or live hosting credentials. Desktop compilation requires the platform's Tauri dependencies. See the [full verification reference](docs/implementation.md#verify) and [native checks](.github/workflows/native-checks.yml) for broader checks.
 
 ## Project scope and licensing
 

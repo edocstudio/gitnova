@@ -23,7 +23,7 @@ concurrency:
 jobs:
   native-checks:
     if: ${{ github.ref_type == 'tag' && startsWith(github.ref_name, 'v') && inputs.validation_scope != 'windows-regressions' }}
-    uses: ./.github/workflows/ci.yml
+    uses: ./.github/workflows/native-checks.yml
     with:
       release_profile: true
       windows_only: ${{ inputs.validation_scope == 'windows-installer' }}
