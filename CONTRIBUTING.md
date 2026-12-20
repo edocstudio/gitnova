@@ -33,8 +33,10 @@ Follow the [README setup steps](README.md#install-the-source-build-tools-first) 
 [Pull request checks](.github/workflows/pull-request.yml) run on opening,
 reopening and updating a PR. Formatting runs independently of Clippy, so a
 formatting error does not hide Rust warnings. The Ubuntu check also builds
-and tests the frontend. Run the desktop Clippy command from the repository
-root after the frontend build.
+and tests the frontend. A separate Windows job checks retained submodule
+metadata, offline recovery, staged work and the repository toolbar using
+real temporary repositories. Run the desktop Clippy command from the
+repository root after the frontend build.
 
 ```sh
 cargo clippy -p gitnova-desktop --all-targets --locked -- -D warnings

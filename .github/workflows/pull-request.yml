@@ -56,3 +56,35 @@ jobs:
       - run: npm test
         working-directory: apps/desktop
       - run: cargo clippy -p gitnova-desktop --all-targets --locked -- -D warnings
+
+  windows-regressions:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_JOBS: 2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.99.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Isolate CI Git configuration
+        run: python apps/desktop/scripts/prepare-ci-home.py
+      - name: Check retained metadata, offline recovery and staged work
+        run: cargo test --locked -p gitnova-submodule -p gitnova-core --lib --test submodule_updates -- retained --test-threads=1
+      - name: Build the real Git bridge before Playwright starts
+        run: cargo build -p gitnova-core --example ui_bridge --locked
+      - run: npm ci
+        working-directory: apps/desktop
+      - run: npx playwright install chromium
+        working-directory: apps/desktop
+      - name: Check the repository toolbar and offline submodule recovery
+        run: npx playwright test e2e/graph.spec.ts --workers=1 --grep "remote picker Fetch refreshes counters|retained submodule recovery works"
+        working-directory: apps/desktop
