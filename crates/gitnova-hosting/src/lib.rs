@@ -260,7 +260,9 @@ fn credential_account(c: &HostingContext) -> String {
 }
 fn saved_credential(c: &HostingContext) -> Result<Option<Credential>> {
     credential_store::read("gitnova.hosting.v1", &credential_account(c))?
-        .map(|bytes| serde_json::from_slice(&bytes).map_err(|_| err("Reconnect this provider account.")))
+        .map(|bytes| {
+            serde_json::from_slice(&bytes).map_err(|_| err("Reconnect this provider account."))
+        })
         .transpose()
 }
 /// An inaccessible credential store must not disable an existing connection.

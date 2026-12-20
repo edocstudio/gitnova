@@ -3,9 +3,9 @@ mod acceptance;
 mod browser;
 mod command_slots;
 mod native_ci;
+mod repository_watch;
 mod ssh_agent;
 mod terminal;
-mod repository_watch;
 use gitnova_core::Application;
 use gitnova_ipc::*;
 use std::{path::PathBuf, sync::Arc};
@@ -628,7 +628,10 @@ async fn watch_repository(
     membership_id: Option<String>,
     events: tauri::ipc::Channel<bool>,
 ) -> Result<(), AppError> {
-    run(state, move |app| repository_watch::replace(app, membership_id, events)).await
+    run(state, move |app| {
+        repository_watch::replace(app, membership_id, events)
+    })
+    .await
 }
 
 #[tauri::command]

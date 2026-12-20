@@ -4,6 +4,25 @@ Updated: 2026-12-20 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
 first. This checkpoint supplements the latest user request and live Git/process
 state. Communicate with this user in Thai.
 
+## Rust CI fixes and pull request checks 1.30.1
+
+Branch `fix/rust-checks-before-release` from `d71b7fc`. The [v1.30.0 tag
+run](https://github.com/edocstudio/gitnova/actions/runs/50613078818) stopped at
+Rustfmt in desktop and hosting, and Clippy in the declared submodule clone
+path. Reformatted both files and removed a redundant unit expression without
+changing destination validation. [PR checks](../.github/workflows/pull-request.yml)
+run formatting independently of the Ubuntu Clippy and frontend job. Release
+triggers and publish permissions are unchanged. See [CONTRIBUTING](../CONTRIBUTING.md#run-relevant-checks).
+
+Local macOS verification passed for Rustfmt, the three Clippy commands used
+in tag CI, 75 selected Rust tests, 118 frontend tests, actionlint 1.7.9 and
+the release build. One isolated credential store test was ignored. Verified
+Desktop 1.30.1 by version, executable match, ad-hoc signature and embedded UI.
+Attribution review still has 75 unresolved items. No hosted rerun, Linux
+or Windows validation, notarization or publication.
+No tag was moved or created. Next hosted check is a PR from this branch.
+A new release needs its own version tag on the reviewed commit.
+
 ## Desktop navigation and file review 1.30.0
 
 Branch `feat/desktop-workflow-polish` from `7d0759b`. See the
@@ -297,7 +316,9 @@ The hosting resolver rejects userinfo in HTTPS remote URLs and requires two ASCI
 
 ## GitHub Actions build triggers
 
-Automatic checks run on pushed version tags matching `v*`. Manual release-candidate builds also require selecting a version tag as the workflow ref. Branch pushes and pull requests do not start builds. This change affects workflow scheduling only. The previous v1.6.0 remote fixture and graph tag assertion failures still require separate fixes.
+Pull requests now have separate checks as of 1.30.1. The full platform matrix
+runs on pushed version tags matching `v*`. Manual release-candidate builds also
+require selecting a version tag as the workflow ref. The previous v1.6.0 remote fixture and graph tag assertion failures still require separate fixes.
 
 ## Workspace release profiles
 
