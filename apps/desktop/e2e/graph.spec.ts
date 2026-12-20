@@ -87,11 +87,23 @@ async function connectRealCore(page: Page, state: string, observe?: (command: st
     // Auto-fetch tests explicitly enable their disposable local remote.
     if(fetchSeconds===null)localStorage.removeItem('gitnova.auto-fetch-seconds');else localStorage.setItem('gitnova.auto-fetch-seconds',String(fetchSeconds));
     let sequence=0;const callbacks=new Map<number,(value:unknown)=>void>();
-    Object.assign(window, { isTauri: true, __TAURI_INTERNALS__: {
+    const nativeEvents=new Map<number,string>();
+    const register=({handler,event}:{handler:number;event:string})=>{
+      nativeEvents.set(handler,event);
+      return handler;
+    };
+    Object.assign(window, {
+      gitnovaDrop:(payload:unknown)=>{
+        for(const [id,event] of nativeEvents)if(event==='tauri://drag-drop')callbacks.get(id)?.({event,id,payload});
+      },
+      __TAURI_EVENT_PLUGIN_INTERNALS__:{unregisterListener:(_name:string,id:number)=>{nativeEvents.delete(id);callbacks.delete(id);}},
+      isTauri: true, __TAURI_INTERNALS__: {
       transformCallback:(callback:(value:unknown)=>void)=>{const id=++sequence;callbacks.set(id,callback);return id;},
       unregisterCallback:(id:number)=>callbacks.delete(id),
       receive:(id:number,value:unknown)=>{const event=value as {message?:unknown};if(event.message){const target=window as unknown as {gitnovaProgressEvents?:unknown[]};(target.gitnovaProgressEvents??=[]).push(event.message);}callbacks.get(id)?.(value);},
-      invoke: (command: string, args: unknown) => (window as unknown as { gitnovaTestInvoke: (c: string, a: unknown) => Promise<unknown> }).gitnovaTestInvoke(command, JSON.parse(JSON.stringify(args??{}))).then(value=>{if(value&&typeof value==='object'&&'__gitnovaTestError' in value)throw value.__gitnovaTestError;return value;})
+      invoke: (command: string, args: unknown) => command==='plugin:event|listen'
+        ? Promise.resolve(register(args as {handler:number;event:string}))
+        : command==='plugin:event|unlisten'?Promise.resolve():(window as unknown as { gitnovaTestInvoke: (c: string, a: unknown) => Promise<unknown> }).gitnovaTestInvoke(command, JSON.parse(JSON.stringify(args??{}))).then(value=>{if(value&&typeof value==='object'&&'__gitnovaTestError' in value)throw value.__gitnovaTestError;return value;})
     } });
   },autoFetchSeconds);
 }
@@ -766,7 +778,19 @@ test('large historical commits retain all files and load an exact late patch', a
   writeFileSync(join(repo,'z-binary.dat'),Buffer.from([0,255,1,2]));git(repo,['add','.']);git(repo,['commit','-m','Large historical comparison']);const head=git(repo,['rev-parse','HEAD']);
   const patchReads:string[]=[];await connectRealCore(page,join(folder,'large-history-state.json'),(command)=>{if(command==='historical_patch')patchReads.push(command);});await page.goto('/');await page.getByLabel('Add an existing repository').fill(repo);await page.getByRole('button',{name:'Open',exact:true}).click();
   await expect(page.getByRole('button',{name:'View 256 changed files',exact:true})).toBeVisible();expect(await page.locator('.dock-files button').count()).toBeLessThan(40);await expect(page.locator('.dock-file-heading')).toContainText('+40000');
-  await page.locator('.dock-files button').first().focus();await page.keyboard.press('End');await expect(page.locator('.dock-files button[title="z-binary.dat"]')).toBeFocused();await page.keyboard.press('ArrowUp');await expect(page.locator('.dock-files button[title="z-253.txt"]')).toBeFocused();await page.keyboard.press('Home');await expect(page.locator('.dock-files button[title="a-large.txt"]')).toBeFocused();await page.keyboard.press('End');await page.keyboard.press('ArrowUp');await page.locator('.dock-files button').filter({hasText:'z-253.txt'}).click();await expect(page.locator('.dock-file-heading')).toContainText('z-253.txt');await expect(page.getByRole('region',{name:'After code',exact:true})).toContainText('late-file-253');await expect(page.getByRole('region',{name:'After code',exact:true})).not.toContainText('large line content');await expect(page.locator('.commit-diff-dock .notice')).toHaveCount(0);
+  const files=page.getByLabel('Filter commit files');
+  await files.fill('Z-253.TXT');
+  await expect(page.locator('.dock-files button')).toHaveCount(1);
+  await expect(page.locator('.dock-files button')).toHaveAttribute('title','z-253.txt');
+  await files.press('Escape');
+  await expect(files).toHaveValue('');
+  const firstFile=page.locator('.dock-files button').first();
+  await firstFile.focus();
+  await page.keyboard.press('PageDown');
+  await expect(page.locator('.dock-files button:focus')).toHaveAttribute('title',/^z-/);
+  await page.keyboard.press('PageUp');
+  await expect(firstFile).toBeFocused();
+  await page.keyboard.press('End');await expect(page.locator('.dock-files button[title="z-binary.dat"]')).toBeFocused();await page.keyboard.press('ArrowUp');await expect(page.locator('.dock-files button[title="z-253.txt"]')).toBeFocused();await page.keyboard.press('Home');await expect(page.locator('.dock-files button[title="a-large.txt"]')).toBeFocused();await page.keyboard.press('End');await page.keyboard.press('ArrowUp');await page.locator('.dock-files button').filter({hasText:'z-253.txt'}).click();await expect(page.locator('.dock-file-heading')).toContainText('z-253.txt');await expect(page.getByRole('region',{name:'After code',exact:true})).toContainText('late-file-253');await expect(page.getByRole('region',{name:'After code',exact:true})).not.toContainText('large line content');await expect(page.locator('.commit-diff-dock .notice')).toHaveCount(0);
   const readsBeforeCollapse=patchReads.length;
   await page.getByRole('button',{name:'Collapse diff',exact:true}).click();await expect(page.locator('.commit-diff-dock')).toHaveClass(/collapsed/);
   await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));expect(patchReads).toHaveLength(readsBeforeCollapse);
@@ -1224,7 +1248,13 @@ test('repository picker limits pages to five, filters every page by name and pat
   await search.fill('PROJECT-1');await expect(list.locator('.repo-option')).toHaveCount(1);await expect(list.locator('.repo-option strong')).toHaveText('project-1');await expect(list.getByRole('navigation')).toHaveCount(0);await search.fill('TEAM-A');await expect(list.locator('.repo-option strong')).toHaveText('project-1');await expect(list.locator('.repo-option-path')).toContainText('team-a');
   await search.fill('unmatched-repository');await expect(list.locator('.repo-option')).toHaveCount(0);await expect(list).toContainText('No matching repositories.');await list.getByRole('button',{name:'Clear repository search',exact:true}).click();await expect(list.locator('.repo-option')).toHaveCount(5);await expect(list).toContainText('Page 1 of 2');await page.screenshot({path:testInfo.outputPath('repository-picker-five-and-search.png')});
   await list.getByRole('button',{name:'Next repository page',exact:true}).click();await list.getByRole('button',{name:'Pin project-1',exact:true}).click();await expect(list).toContainText('Page 1 of 2');await expect(list.locator('.repo-option strong').first()).toHaveText('project-1');await expect(page.locator('.repo-picker')).toContainText('project-6');
-  await search.fill('project-2');await list.locator('.repo-option-main').click();await expect(page.locator('.repo-picker')).toContainText('project-2');await expect(page.locator('.commit-row')).toContainText('Picker project 2');
+  await search.fill('project-2');
+  await search.press('ArrowDown');
+  await expect(list.locator('.repo-option-main')).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(search).toBeFocused();
+  await search.press('Enter');
+  await expect(page.locator('.repo-picker')).toContainText('project-2');await expect(page.locator('.commit-row')).toContainText('Picker project 2');
 });
 
 test('repository picker opens the selected page and keeps search and pagination through language changes',async({page})=>{
@@ -1744,7 +1774,12 @@ test('first project publishes 383 files through Stage all, bounded commit review
  mkdirSync(join(repo,'src'));writeFileSync(join(repo,'.gitignore'),'ignored.txt\n');writeFileSync(join(repo,'ignored.txt'),'not published\n');
  for(let i=0;i<382;i++)writeFileSync(join(repo,'src',`module-${String(i).padStart(3,'0')}.txt`),`module ${i}\n${'fixture line\n'.repeat(600)}`);
  await connectRealCore(page,join(folder,'first-publication-state.json'));await page.goto('/');await page.getByLabel('Add an existing repository').fill(repo);await page.getByRole('button',{name:'Open',exact:true}).click();
- await page.locator('.working-row').click();const working=page.getByLabel('Working changes',{exact:true});await expect(working).toContainText('383 changed files');await expect(working.getByRole('button',{name:'Stage all changes…',exact:true})).toBeVisible();await page.screenshot({path:testInfo.outputPath('stage-all-visible-in-heading.png')});await working.getByRole('button',{name:'Stage all changes…',exact:true}).click();const staging=working.getByLabel('Review Stage all',{exact:true});await expect(staging).toContainText('383 files will be staged.');expect(existsSync(join(repo,'.git/index'))).toBe(false);await page.screenshot({path:testInfo.outputPath('first-project-stage-all.png')});await staging.getByRole('button',{name:'Stage 383 files',exact:true}).click();await expect(staging).toHaveCount(0,{timeout:45000});
+ await page.locator('.working-row').click();const working=page.getByLabel('Working changes',{exact:true});await expect(working).toContainText('383 changed files');await expect(working.getByRole('button',{name:'Stage all changes…',exact:true})).toBeVisible();await page.screenshot({path:testInfo.outputPath('stage-all-visible-in-heading.png')});
+ const filterFiles=working.getByLabel('Filter working files');
+ await filterFiles.fill('MODULE-381.TXT');
+ await expect(working.locator('.file-path-filter')).toContainText('1 / 383');
+ await expect(working.locator('.file-path-filter')).toContainText('Bulk reviews include hidden files.');
+ await working.getByRole('button',{name:'Stage all changes…',exact:true}).click();const staging=working.getByLabel('Review Stage all',{exact:true});await expect(staging).toContainText('383 files will be staged.');expect(existsSync(join(repo,'.git/index'))).toBe(false);await page.screenshot({path:testInfo.outputPath('first-project-stage-all.png')});await staging.getByRole('button',{name:'Stage 383 files',exact:true}).click();await expect(staging).toHaveCount(0,{timeout:45000});
  await working.getByLabel('Summary',{exact:true}).fill('Initial public project');await working.getByRole('button',{name:'Review commit',exact:true}).click();await expect(working).toContainText('The complete staged file list is selected.');const visibleFiles=working.locator('.staged-group .changed-file');expect(await visibleFiles.count()).toBeLessThan(40);await visibleFiles.first().focus();await page.keyboard.press('End');await expect(visibleFiles.filter({hasText:'src/module-381.txt'})).toBeFocused();await page.keyboard.press('Home');await expect(visibleFiles.first()).toBeFocused();await page.keyboard.press('End');await visibleFiles.filter({hasText:'src/module-381.txt'}).click();await expect(page.getByLabel('Staged commit preview',{exact:true})).toContainText('module 381');await page.screenshot({path:testInfo.outputPath('first-project-complete-manifest.png')});await working.getByRole('button',{name:'Commit staged changes',exact:true}).click();await expect(page.locator('.push-current')).toBeEnabled({timeout:45000});expect(git(repo,['ls-tree','-r','--name-only','HEAD']).split('\n')).toHaveLength(383);
  await page.locator('.push-current').click();await page.getByRole('button',{name:'Add remote…',exact:true}).click();const setup=page.getByLabel('Add remote',{exact:true});await setup.getByLabel('Repository URL or local path',{exact:true}).fill(bare);await setup.getByRole('button',{name:'Review remote',exact:true}).click();await expect(setup.getByLabel('Review remote setup',{exact:true})).toContainText('origin');expect(git(repo,['remote'])).toBe('');await page.screenshot({path:testInfo.outputPath('first-project-add-remote.png')});await setup.getByRole('button',{name:'Add remote & continue',exact:true}).click();await expect(setup).toHaveCount(0);
  await page.getByLabel('Remote',{exact:true}).selectOption('origin');await page.getByLabel('Set this destination as upstream after push',{exact:true}).check();await page.getByRole('button',{name:'Check destination & review',exact:true}).click();await expect(page.getByText('First publication to this branch',{exact:false})).toBeVisible();await page.getByRole('button',{name:'Push reviewed branch',exact:true}).click();await expect(page.locator('.graph-actions')).toHaveCount(0,{timeout:45000});expect(git(bare,['rev-parse','main'])).toBe(git(repo,['rev-parse','HEAD']));expect(git(repo,['rev-parse','--abbrev-ref','main@{upstream}'])).toBe('origin/main');expect(git(repo,['show','-s','--format=%ae','HEAD'])).toBe('fixture@example.invalid');
@@ -3101,6 +3136,11 @@ test('workspace releases retain manual confirmation and calendar history after r
  await page.getByRole('button',{name:'Releases',exact:true}).click();
  await page.getByRole('button',{name:'Confirm UAT version'}).click();
  await page.getByLabel('Deployed version').fill('v1.2.3');
+ const filterReleases=page.locator('.releases-page').getByRole('searchbox');
+ await filterReleases.fill('no-such-repository');
+ await expect(page.getByLabel('Deployed version')).toHaveValue('v1.2.3');
+ await filterReleases.press('Escape');
+ await expect(filterReleases).toHaveValue('');
  await page.getByLabel('Build or deployment URL').fill('https://ci.example.invalid/job/service/5/');
  await page.getByLabel('Confirmed by',{exact:true}).fill('Release operator');
  await page.getByRole('button',{name:'Save confirmation'}).click();
@@ -3317,6 +3357,9 @@ test('Releases searches all pages and reuses visible repository reads',async({pa
   expect(new Set(initialReads)).toEqual(new Set(visible.map(m=>m.id)));
   const search=view.getByRole('searchbox');
   await search.fill(hidden.name.toUpperCase());await expect(rows).toHaveCount(1);
+  await expect(view.locator('.release-filter-scope')).toContainText('Matches 1 of 12 · Fetch covers all 12');
+  await search.press('ArrowDown');
+  await expect(rows.first()).toBeFocused();
   await expect(view.locator('.release-detail h2')).toContainText(hidden.name);
   await expect(ready).toBeEnabled();expect(await reads()).toContain(hidden.id);
   await search.fill('[.*]');await expect(view.getByText('No matching repositories.')).toBeVisible();
@@ -3563,8 +3606,31 @@ test('large branch picker renders a window and filters all branch names', async 
     await input.fill('topic-399');
     await expect(picker.locator('.branch-window button')).toHaveCount(1);
     await expect(picker.locator('.branch-window strong')).toHaveText('topic-399');
-    await input.clear();
+    await input.press('ArrowDown');
+    const match=picker.locator('.branch-window button');
+    await expect(match).toBeFocused();
+    await match.press('Escape');
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue('');
   }
+  await input.fill('topic-');
+  await picker.getByRole('button',{name:'Delete branches…'}).click();
+  const dialog=page.getByRole('dialog',{name:'Delete remote branches'});
+  const filter=dialog.getByLabel('Find branch');
+  await expect(filter).toHaveValue('topic-');
+  await expect(dialog.locator('.delete-list input')).toHaveCount(50);
+  await expect(dialog.locator('.delete-pages')).toContainText('Page 1 of 8');
+  const first=dialog.locator('.delete-list input').first();
+  await first.check();
+  await dialog.getByRole('button',{name:'Next',exact:true}).click();
+  await expect(dialog.locator('.delete-pages')).toContainText('Page 2 of 8');
+  await expect(first).not.toBeChecked();
+  await filter.fill('topic-399');
+  await expect(dialog).toContainText('1 selected outside this search. Review includes them.');
+  await filter.press('Escape');
+  await expect(filter).toHaveValue('');
+  await filter.fill('topic-');
+  await expect(first).toBeChecked();
 });
 
 test('standalone .gitmodules in History offers download then reviewed pointer commit', async ({page}) => {
@@ -3638,4 +3704,93 @@ test('untracked .gitmodules in Working changes continues without typing and allo
   await expect(panel.getByRole('button',{name:'Stage registration…',exact:true})).toBeVisible();
   expect(git(repo,['ls-files'])).toBe('');
   expect(git(join(repo,'lib'),['rev-parse','HEAD'])).toBe(git(source,['rev-parse','HEAD']));
+});
+
+test('desktop shortcuts and folder drops keep a compact graph usable', async ({page},testInfo)=>{
+  await connectRealCore(page,join(folder,'ux-shell.json'));
+  await page.setViewportSize({width:780,height:560});
+  await page.goto('/');
+  await expect(page.locator('.add-form')).toContainText('Drop one repository');
+  const path=page.locator('#repo-path');
+  const drop=(paths:string[])=>path.evaluate((node,paths)=>{
+    const rect=node.getBoundingClientRect();
+    const position={x:(rect.x+12)*devicePixelRatio,y:(rect.y+8)*devicePixelRatio};
+    (window as unknown as {gitnovaDrop:(value:unknown)=>void}).gitnovaDrop({paths,position});
+  },paths);
+  await drop([repository,repository]);
+  await expect(path).toHaveValue('');
+  await drop([repository]);
+  await expect(path).toHaveValue(repository);
+  await expect(path).toBeFocused();
+  await page.keyboard.press('F1');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
+  await page.screenshot({path:testInfo.outputPath('compact-open.png')});
+  await page.getByRole('button',{name:'Open',exact:true}).click();
+  await expect(page.getByRole('button',{name:/Merge session cache fix/})).toBeVisible();
+  const picker=page.locator('.repo-picker');
+  const checkWidth=async()=>{
+    for(const section of ['.topbar','.contextbar','.dock-toolbar']){
+      await expect.poll(()=>page.locator(section).evaluate(node=>node.scrollWidth-node.clientWidth)).toBeLessThanOrEqual(1);
+    }
+  };
+  await expect(page.locator('.dock-files button').first()).toBeVisible();
+  await page.screenshot({path:testInfo.outputPath('compact-history.png')});
+  await checkWidth();
+  await picker.focus();
+  await page.keyboard.press('Control+Shift+g');
+  await expect(page.locator('.working-detail')).toBeVisible();
+  await picker.focus();
+  await page.keyboard.press('Control+2');
+  await expect(page.locator('.releases-page')).toBeVisible();
+  await picker.focus();
+  await page.keyboard.press('Control+1');
+  await expect(page.locator('.working-detail')).toBeVisible();
+  await picker.focus();
+  await page.keyboard.press('F1');
+  const search=page.locator('.settings-faq input');
+  await expect(search).toBeFocused();
+  await search.fill('ssh');
+  await search.press('Escape');
+  await expect(search).toHaveValue('');
+  await search.press('Escape');
+  await expect(picker).toBeFocused();
+  await page.evaluate(async()=>{
+    const {setLocale}=await import('/src/i18n.ts');
+    await setLocale('th');
+    (await import('/src/theme.ts')).setTheme('light');
+  });
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('lang','th');
+  await expect(picker).toBeVisible();
+  await expect(page.locator('.commit-row').first()).toBeVisible();
+  await expect(page.locator('.dock-files button').first()).toBeVisible();
+  await page.screenshot({path:testInfo.outputPath('compact-thai.png')});
+  await checkWidth();
+});
+
+test('the welcome form waits for the catalog and keeps long diagnostics readable',async({page})=>{
+  let release!:()=>void;
+  const reading=new Promise<void>(resolve=>{release=resolve;});
+  await connectRealCore(page,join(folder,'ux-startup.json'),command=>command==='catalog'?reading:undefined);
+  await page.goto('/');
+  try {
+    await expect(page.getByText('Loading repositories…',{exact:true})).toBeVisible();
+    await page.keyboard.press('Control+o');
+    await expect(page.locator('#repo-path')).toHaveCount(0);
+  } finally {release();}
+  await expect(page.locator('#repo-path')).toBeVisible();
+  await page.evaluate(async()=>{
+    const {api}=await import('/src/api.ts');
+    api.add=async()=>{throw new Error('From origin\n'+'updated branch\n'.repeat(30)+'error: cannot lock ref\nReview local history');};
+  });
+  await page.locator('#repo-path').fill(repository);
+  await page.getByRole('button',{name:'Open',exact:true}).click();
+  await expect(page.getByRole('alert')).toHaveText('error: cannot lock ref');
+  const details=page.locator('.error-banner pre');
+  await expect(details).toBeHidden();
+  await page.getByRole('button',{name:'Show details'}).click();
+  await expect(details).toBeVisible();
+  await expect(details).toContainText('Review local history');
+  await page.getByRole('button',{name:'Dismiss error'}).click();
+  await expect(page.locator('#repo-path')).toHaveValue(repository);
 });

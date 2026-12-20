@@ -1,3 +1,4 @@
+import { FilePathFilter, pathText } from './FilePathFilter';
 import {traceUsable} from './performance-trace';
 import {SubmodulePointerControls} from './SubmodulePointerControls';
 import {useRecoveredLockError} from './useRecoveredLockError';
@@ -50,11 +51,32 @@ export function WorkingDetails({ operationState, stashConflict, stashLaunch, ini
   useRecoveredLockError(membershipId,setError);
   const [receipt, setReceipt] = useState<OperationReceipt | null>(null);
   const writing = useRef(false); const request = useRef(0); const latest = useRef(changes); latest.current = changes;
-  const entries = useMemo(() => changes?.files.flatMap(file => [
-    ...(file.unstaged ? [{ file, staged: false, key: `${file.path.hex}:working` }] : []),
-    ...(file.staged ? [{ file, staged: true, key: `${file.path.hex}:staged` }] : []),
-  ]) ?? [], [changes]);
-  const entry = entries.find(e => e.key === selection);
+  const [fileQuery, setFileQuery] = useState('');
+  const needle = pathText(fileQuery.trim());
+  // Keep selection and all write targets independent of the visible subset.
+  const catalog = useMemo(() => {
+    const entries = new Map<string, Entry>();
+    const rows = (changes?.files ?? []).map(file => {
+      const working = file.unstaged ? {file, staged:false, key:`${file.path.hex}:working`} : null;
+      const staged = file.staged ? {file, staged:true, key:`${file.path.hex}:staged`} : null;
+      if (working) entries.set(working.key, working);
+      if (staged) entries.set(staged.key, staged);
+      return {working, staged, text:pathText(file.path.display)};
+    });
+    return {entries, rows, hasSubmodule:changes?.files.some(isSubmodule)};
+  }, [changes?.files]);
+  const groups = useMemo(() => {
+    const working: Entry[] = [], staged: Entry[] = [];
+    let count = 0;
+    for (const row of catalog.rows) {
+      if (needle && !row.text.includes(needle)) continue;
+      count++;
+      if (row.working) working.push(row.working);
+      if (row.staged) staged.push(row.staged);
+    }
+    return {working, staged, count};
+  }, [catalog, needle]);
+  const entry = selection ? catalog.entries.get(selection) : undefined;
   const manifestSelected = entry?.file.path.display === '.gitmodules';
   const nestedSelected = entry?.file.blockedReason === nestedDirectoryReason;
   const [declarations, setDeclarations] = useState<SubmoduleDeclaration[] | null>(null);
@@ -80,7 +102,7 @@ export function WorkingDetails({ operationState, stashConflict, stashLaunch, ini
     return () => { cancelled = true; };
   }, [membershipId, selection, changes?.token, manifestSelected, nestedSelected, registration, review, discard, stashOpen]);
   const unmatchedReview = useMemo(() => { if (!review || review.truncated) return false; const patches = parseDiff(review.diff); return review.files.some(file => findPatch(patches, file.path) < 0); }, [review]);
-  const stagedCount = entries.filter(item => item.staged).length;
+  const stagedCount = useMemo(() => catalog.rows.reduce((n,row) => n + Number(!!row.staged), 0), [catalog]);
   const reviewPerFile=Boolean(review?.truncated&&review.completeManifest);
   const canCommitReview=Boolean(review&&(!review.truncated||reviewPerFile));
   const visiblePreview=preview?.path.hex===entry?.file.path.hex&&preview?.staged===entry?.staged?preview:null;
@@ -94,7 +116,9 @@ export function WorkingDetails({ operationState, stashConflict, stashLaunch, ini
     if(!value)return;const head=changes?.status.head;if(!head)return;setAmendHead(head);setBusy(true);
     try{const info=await api.amendOriginal(membershipId,head);if(latest.current?.status.head!==head)throw new Error('HEAD changed. Select Amend again for the current commit.');setAmendDraft(info.message);}catch(e){setError(errorMessage(e));setAmend(false);}finally{setBusy(false);}
   };
-  useEffect(() => { if (!entries.some(e => e.key === selection)) setSelection(entries[0]?.key ?? null); }, [entries, selection]);
+  useEffect(() => {
+    if (!entry) setSelection(catalog.entries.keys().next().value ?? null);
+  }, [catalog, entry]);
   useEffect(() => {
     if (busy || stashOpen) return;
     const controller=new AbortController();const started=performance.now();
@@ -154,15 +178,16 @@ export function WorkingDetails({ operationState, stashConflict, stashLaunch, ini
       const amendment=amend&&amendHead?await api.previewAmend(membershipId,{oid:amendHead,message}):null;
       const result=amendment?.commit??await api.commitPreview(membershipId);
       if (latest.current?.token !== state) throw new Error('Working changes changed. Review the current staged content again.');
-      setReviewedState(state ?? null); setSelection(entries.find(item => item.staged)?.key ?? null); setAmendReview(amendment); setReview(result); onInspect();
+      setReviewedState(state ?? null); setFileQuery(''); setSelection(catalog.rows.find(row => row.staged)?.staged?.key ?? null); setAmendReview(amendment); setReview(result); onInspect();
     } catch (e) { setError(errorMessage(e)); }
     finally { setBusy(false); }
   };
   const group = (staged: boolean) => {
-    const items = entries.filter(item => item.staged === staged);
+    const items = staged ? groups.staged : groups.working;
+    const total = staged ? stagedCount : catalog.entries.size - stagedCount;
     return <section className={`change-group ${staged ? 'staged-group' : 'unstaged-group'}`} aria-label={staged ? t("Staged files") : t("Unstaged files")}>
-      <div className="change-group-heading"><strong>{staged ? t("Staged") : t("Unstaged")} <span>{items.length}</span></strong><small>{staged ? t("In next commit") : (review||discard||stageAllOpen) ? t("Not in next commit") : null}</small>{!staged&&!review&&!discard&&!stageAllOpen&&<button className="stage-all-action" disabled={busy||externalBusy||!items.length} onClick={()=>setStageAllOpen(true)}>{t('Stage all changes…')}</button>}</div>
-      <VirtualFileRows items={items} itemKey={item=>item.key} selection={selection} empty={<p className="group-empty">{staged ? t("Stage a file to include it here.") : t("No unstaged files.")}</p>}>{item => <div className={`change-file-row ${item.key === selection ? 'active' : ''}`} key={item.key}>
+      <div className="change-group-heading"><strong>{staged ? t("Staged") : t("Unstaged")} <span>{items.length === total ? total : `${items.length}/${total}`}</span></strong><small>{staged ? t("In next commit") : (review||discard||stageAllOpen) ? t("Not in next commit") : null}</small>{!staged&&!review&&!discard&&!stageAllOpen&&<button className="stage-all-action" disabled={busy||externalBusy||!total} onClick={()=>{setFileQuery('');setStageAllOpen(true);}}>{t('Stage all changes…')}</button>}</div>
+      <VirtualFileRows items={items} itemKey={item=>item.key} selection={selection} empty={<p className="group-empty">{total ? t("No matching paths.") : staged ? t("Stage a file to include it here.") : t("No unstaged files.")}</p>}>{item => <div className={`change-file-row ${item.key === selection ? 'active' : ''}`} key={item.key}>
         <button data-path-hex={item.file.path.hex} className={`changed-file ${item.key === selection ? 'active' : ''}`} aria-pressed={item.key === selection} disabled={busy || externalBusy || Boolean(review && !staged)} onContextMenu={event => { event.preventDefault(); if (busy || externalBusy || review || discard) return; setSelection(item.key); setFileMenu({item,x:event.clientX,y:event.clientY}); }} onKeyDown={event => { if (event.key === 'F10' && event.shiftKey && !busy && !externalBusy && !review && !discard) { event.preventDefault(); const box=event.currentTarget.getBoundingClientRect(); setSelection(item.key); setFileMenu({item,x:box.left,y:box.bottom}); } }} onDoubleClick={() => { if(isSubmodule(item.file)&&!busy&&!externalBusy)onOpenRelated(item.file.path); }} onClick={() => { setSelection(item.key); setPointerIntent(null); setRegistration(null); onInspect(); }} title={item.file.path.display}>
           <span className={`file-status status-${staged ? item.file.indexStatus : item.file.worktreeStatus}`}>{staged ? item.file.indexStatus : item.file.worktreeStatus === '?' ? 'A' : item.file.worktreeStatus}</span><span className="changed-path">{isSubmodule(item.file)&&<Icon name="layers" size={13}/>} {item.file.path.display}</span>{isSubmodule(item.file)&&<span className="submodule-type">{t("Submodule")}</span>}
         </button>
@@ -173,14 +198,21 @@ export function WorkingDetails({ operationState, stashConflict, stashLaunch, ini
   const next = amend ? 'Edit the message or stage additional changes, then review the replacement.' : stagedCount === 0 ? 'Stage files to include them in your next commit.' : !summary.trim() ? 'Add a summary, then review the staged changes.' : 'Review the staged diff before creating your commit.';
   if (stashOpen) return <aside className="detail working-detail stash-detail" aria-label={t('Stashes')}><div className="detail-heading"><div><Icon name="layers" /><span>{t('Stashes')}</span></div><button className="text-button" disabled={busy || externalBusy} onClick={() => { setStashOpen(false); onStashBack?.(); }}>{t('Back to changes')}</button></div><Suspense fallback={<p className="loading-status" role="status">{t("Preparing saved work…")}</p>}><StashControls operationState={operationState} key={stashLaunch?.nonce ?? 'graph'} initialKind={stashLaunch?.kind ?? (initialStash ? 'pop' : undefined)} initialEntry={initialStash} membershipId={membershipId} changes={changes} disabled={externalBusy} onBusyChange={onBusyChange} onOperation={value => { setReceipt(value); onOperation(value); }} onFailure={onOperationError} onRefresh={onRefresh} onDiffChange={onDiffChange} onClose={() => { setStashOpen(false); onStashBack?.(); }} /></Suspense></aside>;
   return <aside className="detail working-detail" aria-label={t("Working changes")}>
-    <div className="detail-heading"><div><Icon name="layers" /><span>{t("Working changes")}</span></div><div className="working-heading-actions"><button className="icon-button danger-action" title={t('Discard changes…')} aria-label={t('Discard changes…')} disabled={busy || externalBusy || Boolean(review) || Boolean(discard) || !entries.length} onClick={() => { setDiscard({path:null,scope:'all'}); setFileMenu(null); }}><Icon name="trash" /></button><button className="icon-button" aria-label={t("Close working changes")} disabled={busy} onClick={onClose}><Icon name="close" /></button></div></div>
-    <div className="working-context"><strong>{changes?.files.length ?? 0} {changes?.files.some(isSubmodule) ? changes.files.length === 1 ? t("changed item") : t("changed items") : changes?.files.length === 1 ? t("changed file") : t("changed files")}</strong><span>{t("on")} <b>{changes?.status.branch ?? t("detached HEAD")}</b></span></div>
+    <div className="detail-heading"><div><Icon name="layers" /><span>{t("Working changes")}</span></div><div className="working-heading-actions"><button className="icon-button danger-action" title={t('Discard changes…')} aria-label={t('Discard changes…')} disabled={busy || externalBusy || Boolean(review) || Boolean(discard) || !catalog.entries.size} onClick={() => { setFileQuery(''); setDiscard({path:null,scope:'all'}); setFileMenu(null); }}><Icon name="trash" /></button><button className="icon-button" aria-label={t("Close working changes")} disabled={busy} onClick={onClose}><Icon name="close" /></button></div></div>
+    <div className="working-context"><strong>{changes?.files.length ?? 0} {catalog.hasSubmodule ? catalog.rows.length === 1 ? t("changed item") : t("changed items") : changes?.files.length === 1 ? t("changed file") : t("changed files")}</strong><span>{t("on")} <b>{changes?.status.branch ?? t("detached HEAD")}</b></span></div>
     {(error || reviewInvalidated) && <div className="inline-error" role="alert">{t(error || 'Working changes changed. Review staged content again before committing.')}</div>}
     {receipt?.status === 'succeeded' && <div className={`operation-receipt ${receipt.status === 'succeeded' ? 'success' : 'failure'}`} role="status"><Icon name={receipt.status === 'succeeded' ? 'check' : 'commit'} /><div>{t(receipt.summary)}{receipt.recovery && !receipt.kind.endsWith('_submodule_pointer') && <p>{t(receipt.recovery)}</p>}</div></div>}
     {Boolean(operationState?.conflicts.length) && (stashConflict || receipt?.kind?.startsWith('stash_') && receipt.status === 'conflicted') && <p className="notice" role="status">{t('Saved work is retained for recovery. Open Working changes to resolve conflicted files.')}</p>}
     {!review && !discard && <RecordedActivityView onBusyChange={onBusyChange} onRefresh={onRefresh} membershipId={membershipId} refreshKey={receipt ? `${receipt.id}:${receipt.status}` : ''} disabled={busy || externalBusy} />}
+    {changes && !review && !discard && !stageAllOpen &&
+      <FilePathFilter working query={fileQuery} onChange={setFileQuery} count={groups.count}
+        total={catalog.rows.length} onOpen={() => {
+          const first = groups.working[0] ?? groups.staged[0];
+          if (!first || busy || externalBusy) return;
+          setSelection(first.key); setPointerIntent(null); setRegistration(null); onInspect();
+        }}/>}
     <div className="working-files">{changes ? <>{group(false)}{group(true)}</> : <div className="quiet-state" role="status">{t("Reading working changes…")}</div>}</div>
-    {fileMenu && <div className="working-file-menu" role="menu" aria-label={t('File actions')} style={{left:Math.max(8,Math.min(fileMenu.x,window.innerWidth-230)),top:Math.max(8,Math.min(fileMenu.y,window.innerHeight-130))}} onPointerDown={event => event.stopPropagation()}><button role="menuitem" disabled={onlyChildFiles(fileMenu.item) || Boolean(fileMenu.item.file.blockedReason && !isSubmodule(fileMenu.item.file))} onClick={() => { changeIndex(fileMenu.item); setFileMenu(null); }}>{isSubmodule(fileMenu.item.file) ? fileMenu.item.staged ? t('Unstage pointer…') : t('Stage pointer…') : fileMenu.item.staged ? t('Unstage file') : t('Stage file')}</button>{isSubmodule(fileMenu.item.file) ? <><button role="menuitem" onClick={() => {onOpenRelated(fileMenu.item.file.path);setFileMenu(null);}}>{t('Open submodule')}</button><button role="menuitem" onClick={() => {if(fileMenu.item.staged&&fileMenu.item.file.indexStatus==='D'){setRegistration({path:fileMenu.item.file.path.display,action:'unstage'});}else{setPointerIntent({action:'restore',nonce:Date.now()});}setFileMenu(null);}}>{t('Restore recorded…')}</button></> : <button role="menuitem" onClick={() => { setDiscard({path:fileMenu.item.file.path,scope:fileMenu.item.staged?'all':'unstaged'});setFileMenu(null); }}>{t('Discard file…')}</button>}</div>}
+    {fileMenu && <div className="working-file-menu" role="menu" aria-label={t('File actions')} style={{left:Math.max(8,Math.min(fileMenu.x,window.innerWidth-230)),top:Math.max(8,Math.min(fileMenu.y,window.innerHeight-130))}} onPointerDown={event => event.stopPropagation()}><button role="menuitem" disabled={onlyChildFiles(fileMenu.item) || Boolean(fileMenu.item.file.blockedReason && !isSubmodule(fileMenu.item.file))} onClick={() => { changeIndex(fileMenu.item); setFileMenu(null); }}>{isSubmodule(fileMenu.item.file) ? fileMenu.item.staged ? t('Unstage pointer…') : t('Stage pointer…') : fileMenu.item.staged ? t('Unstage file') : t('Stage file')}</button>{isSubmodule(fileMenu.item.file) ? <><button role="menuitem" onClick={() => {onOpenRelated(fileMenu.item.file.path);setFileMenu(null);}}>{t('Open submodule')}</button><button role="menuitem" onClick={() => {if(fileMenu.item.staged&&fileMenu.item.file.indexStatus==='D'){setRegistration({path:fileMenu.item.file.path.display,action:'unstage'});}else{setPointerIntent({action:'restore',nonce:Date.now()});}setFileMenu(null);}}>{t('Restore recorded…')}</button></> : <button role="menuitem" onClick={() => { setFileQuery('');setDiscard({path:fileMenu.item.file.path,scope:fileMenu.item.staged?'all':'unstaged'});setFileMenu(null); }}>{t('Discard file…')}</button>}</div>}
     {!review && !discard && !registration && (manifestSelected || nestedSelected) && declarations && declarations.length > 0 &&
       <div className="working-submodule">{declarations.map(item =>
         <SubmoduleDeclarationRow key={item.path.hex} declaration={item} disabled={busy || externalBusy}

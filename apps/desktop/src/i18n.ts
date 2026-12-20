@@ -1,5 +1,12 @@
 import { useSyncExternalStore } from 'react';
-import th from './locales/th.json';
+// English messages are the source keys. Load the Thai catalog before switching
+// the document, including at startup, without invalidating any in-progress UI.
+let thai:Record<string,string>|undefined;
+let loading:Promise<void>|undefined;
+export function loadThai() {
+  return loading??=import('./locales/th.json').then(module=>{thai=module.default;})
+    .catch(error=>{loading=undefined;throw error;});
+}
 export type Locale = 'en' | 'th';
 const STORAGE_KEY = 'gitnova.locale';
 const listeners = new Set<() => void>();
@@ -9,28 +16,32 @@ export function initialLocale(storage: Pick<Storage, 'getItem'> | null): Locale 
 function storedLocale(): Locale {
   try { return initialLocale(typeof localStorage === 'undefined' ? null : localStorage); } catch { return 'en'; }
 }
-let locale: Locale = storedLocale();
+let locale: Locale = 'en';
+let request=0;
 export const getLocale = () => locale;
-export function setLocale(next: Locale) {
-  if (next !== 'en' && next !== 'th') return;
-  locale = next;
-  try { localStorage.setItem(STORAGE_KEY, next); } catch { /* The current session still uses the selected language. */ }
+async function changeLocale(next:Locale, persist:boolean) {
+  if (next!=='en' && next!=='th') return;
+  const version=++request;
+  if (next==='th' && !thai) await loadThai();
+  if (version!==request) return;
+  if(persist)try { localStorage.setItem(STORAGE_KEY, next); } catch { /* Session only. */ }
+  locale=next;
   if (typeof document !== 'undefined') document.documentElement.lang = next;
   listeners.forEach(listener => listener());
 }
+export const initializeLocale=()=>changeLocale(storedLocale(),false);
+export const setLocale=(next:Locale)=>changeLocale(next,true);
 export function useLocale() {
   return useSyncExternalStore(listener => { listeners.add(listener); return () => listeners.delete(listener); }, getLocale, () => 'en' as Locale);
 }
 export function translate(language: Locale, message: string, values: readonly unknown[] = []): string {
-  const text = language === 'th' ? (th as Record<string, string>)[message] ?? message : message;
+  const text = language === 'th' ? thai?.[message] ?? message : message;
+  if (!values.length || !text.includes('{')) return text;
   return text.replace(/\{(\d+)\}/g, (original, index: string) => Number(index) < values.length ? String(values[Number(index)]) : original);
 }
 export function t(message: string, values: readonly unknown[] = []) { return translate(locale, message, values); }
 export const dateLocale = () => locale === 'th' ? 'th-TH' : 'en-US';
-if (typeof document !== 'undefined') document.documentElement.lang = locale;
 if (typeof window !== 'undefined') window.addEventListener('storage', event => {
   if (event.key !== STORAGE_KEY) return;
-  locale = event.newValue === 'th' ? 'th' : 'en';
-  document.documentElement.lang = locale;
-  listeners.forEach(listener => listener());
+  void changeLocale(event.newValue === 'th' ? 'th' : 'en',false).catch(()=>{/* Keep the active language. */});
 });

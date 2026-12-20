@@ -2,6 +2,30 @@
 
 Copy the repository web link beside its workspace entry or from the selected Releases inspector. Both use the repository’s origin (or its sole remote) on demand so sharing another project does not switch the active checkout.
 
+## Shortcuts and local paths
+
+History and Releases already have stable navigation. Expose their key equivalents
+in the existing FAQ, reachable via F1, and leave editor and terminal keystrokes
+alone. Dropping one local folder onto the open-repository field fills the path.
+Opening remains explicit. An empty submodule list keeps Add and Refresh visible
+and defers bulk controls until there are checkouts to manage.
+
+## Everyday navigation and review
+
+History remains the workspace. Keep repository, branch, sync direction and pending
+changes visible together. The graph cannot search individual file paths within a
+commit, filter working changes or narrow a release matrix. Put those actions in
+their existing lists and distinguish visible matches from the full action scope.
+Keep file selection and drafts when a filter changes, and clear a search locally
+before closing the surrounding view. Workspace and branch navigation should
+remain keyboard accessible and preserve the existing review step for writes.
+
+Long diagnostics must leave room to inspect history. Show a short status in the
+existing banner, with details there for users who need the full message. Keep
+the entire toolbar reachable in narrow windows and give dialog actions, focus,
+scrollbars and loading states consistent treatment across themes and languages.
+Use the current Settings tabs and existing help for preferences and shortcuts.
+
 ## Git authentication
 
 The graph cannot identify which key an SSH agent can offer or accept a private token.
