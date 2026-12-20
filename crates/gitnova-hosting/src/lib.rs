@@ -258,10 +258,17 @@ pub struct Credential {
 fn credential_account(c: &HostingContext) -> String {
     format!("{}:{}", c.provider, c.origin)
 }
+fn saved_credential(c: &HostingContext) -> Result<Option<Credential>> {
+    credential_store::read("gitnova.hosting.v1", &credential_account(c))?
+        .map(|bytes| serde_json::from_slice(&bytes).map_err(|_| err("Reconnect this provider account.")))
+        .transpose()
+}
+/// An inaccessible credential store must not disable an existing connection.
+pub fn saved_login(c: &HostingContext) -> Result<Option<String>> {
+    Ok(saved_credential(c)?.map(|account| account.login))
+}
 pub fn credential(c: &HostingContext) -> Result<Credential> {
-    let bytes = credential_store::read("gitnova.hosting.v1", &credential_account(c))?
-        .ok_or_else(|| err("Connect a provider account for this host first."))?;
-    serde_json::from_slice(&bytes).map_err(|_| err("Reconnect this provider account."))
+    saved_credential(c)?.ok_or_else(|| err("Connect a provider account for this host first."))
 }
 pub(crate) use secure_prompt::secure_token;
 pub fn connect(c: &HostingContext, prompt: &CredentialPrompt) -> Result<String> {
@@ -1469,11 +1476,20 @@ mod tests {
                 login: "fixture".into(),
             };
             let github = provider == "github";
-            let row = if github {
+            let mut row = if github {
                 json!({"full_name":"team/library","clone_url":"https://wrong.example/repo.git","private":true})
             } else {
                 json!({"path_with_namespace":"team/nested/library","http_url_to_repo":"https://wrong.example/repo.git","visibility":"public"})
             };
+            let (field, source) = if github {
+                ("ssh_url", "git@host.example:team/library.git")
+            } else {
+                (
+                    "ssh_url_to_repo",
+                    "ssh://git@host.example:2222/team/nested/library.git",
+                )
+            };
+            row[field] = json!(source);
             let (base, bodies, task) = server(vec![(
                 "GET",
                 if github {
@@ -1499,6 +1515,8 @@ mod tests {
                 )
             );
             assert_eq!(page.repositories[0].private, github);
+            assert_eq!(page.repositories[0].ssh_url.as_deref(), Some(source));
+            assert_eq!(json!(&page.repositories[0])["sshUrl"], source);
             task.join().unwrap();
             assert!(bodies.lock().unwrap().is_empty());
         }

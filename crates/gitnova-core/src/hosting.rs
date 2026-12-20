@@ -20,7 +20,7 @@ fn matching_profiles<'a>(profiles: &'a [HostProfile], url: &str) -> Result<Vec<&
 impl Application {
     pub fn host_account(&self, profile: &HostProfile) -> Result<HostingContext> {
         let mut context = gitnova_hosting::host_context(profile)?;
-        context.account = gitnova_hosting::credential(&context).ok().map(|c| c.login);
+        context.account = gitnova_hosting::saved_login(&context)?;
         Ok(context)
     }
     pub fn connect_host(

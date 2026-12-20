@@ -3,10 +3,12 @@ import { api, errorMessage } from './api';
 import type { Catalog, CloneOutcome, ClonePreview, WorkProgress } from './contracts';
 import { t } from './i18n';
 import { Icon } from './Icons';
+import {GitAccess} from './GitAccess';
+import {gitAccess} from './git-access';
 import {RepositoryBrowser} from './RepositoryBrowser';
 export type CloneDraft = { source: string; destination: string };
-export function CloneControls({ workspaceId, workspaceName, draft, onDraft, disabled, onBusyChange, onCloned }: {
-  workspaceId: string; workspaceName: string; draft: CloneDraft; onDraft: (draft: CloneDraft) => void; disabled: boolean;
+export function CloneControls({ onConnections, workspaceId, workspaceName, draft, onDraft, disabled, onBusyChange, onCloned }: {
+  onConnections: () => void; workspaceId: string; workspaceName: string; draft: CloneDraft; onDraft: (draft: CloneDraft) => void; disabled: boolean;
   onBusyChange: (busy: boolean) => void; onCloned: (catalog: Catalog) => void;
 }) {
   const [preview, setPreview] = useState<ClonePreview | null>(null); const [outcome, setOutcome] = useState<CloneOutcome | null>(null);
@@ -16,8 +18,9 @@ export function CloneControls({ workspaceId, workspaceName, draft, onDraft, disa
   const inFlight = useRef(false); const sequence = useRef(0);
   useEffect(() => () => { sequence.current++; }, []);
   const loadRecent = async () => { try { setRecent(await api.recentClones(workspaceId)); } catch (e) { setError(errorMessage(e)); } };
+  const unsafeSource = gitAccess(draft.source)==='unsafe';
   const review = async () => {
-    if (disabled || inFlight.current || reading) return;
+    if (disabled || unsafeSource || inFlight.current || reading) return;
     const version = ++sequence.current; setReading(true); setError(''); setOutcome(null); setPreview(null);
     try { const value = await api.previewClone({ workspaceId, ...draft }); if (version === sequence.current) { if (value.version !== 1) throw new Error('Restart GitNova before cloning. Nothing has been applied.'); setPreview(value); } }
     catch (e) { if (version === sequence.current) setError(errorMessage(e)); }
@@ -39,12 +42,13 @@ export function CloneControls({ workspaceId, workspaceName, draft, onDraft, disa
   return <details className="clone-controls" open={opened}>
     <summary onClick={event => { event.preventDefault(); if (writing) return; setOpened(value=>!value); if (!opened && !inFlight.current) void loadRecent(); }}>{t('Clone repository…')}</summary>
     <p className="hint">{t('Clone into {0}, then open its Git graph.', [workspaceName])}</p>
-    {opened&&<RepositoryBrowser disabled={locked} onSelect={source=>change({...draft,source})}/>}
+    {opened&&<RepositoryBrowser onConnections={onConnections} source={draft.source} disabled={locked} onSelect={source=>change({...draft,source})}/>}
     <form onSubmit={event => { event.preventDefault(); void review(); }}>
       <label htmlFor="clone-source">{t('Repository URL or local source')}</label><input id="clone-source" value={draft.source} maxLength={8192} placeholder="git@host:team/project.git" disabled={locked} autoComplete="off" spellCheck={false} onChange={event => change({...draft,source:event.target.value})} required/>
+      <GitAccess url={draft.source}/>
       <label htmlFor="clone-destination">{t('New clone folder')}</label><input id="clone-destination" value={draft.destination} maxLength={8192} placeholder={t('/absolute/path/to/new-folder')} disabled={locked} autoComplete="off" spellCheck={false} onChange={event => change({...draft,destination:event.target.value})} required/>
       <p className="hint">{t('The parent folder must exist. Existing folders are never overwritten.')}</p>
-      {!preview && <button className="primary" disabled={locked || !draft.source.trim() || !draft.destination.trim()}>{reading ? t('Inspecting clone destination…') : t('Review clone')}</button>}
+      {!preview && <button className="primary" disabled={locked || unsafeSource || !draft.source.trim() || !draft.destination.trim()}>{reading ? t('Inspecting clone destination…') : t('Review clone')}</button>}
     </form>
     {preview && <div className="clone-preview"><strong>{t('Clone into {0}', [workspaceName])}</strong><dl><dt>{t('Source')}</dt><dd>{preview.request.source}</dd><dt>{t('Destination')}</dt><dd>{preview.destination.display}</dd></dl><p className="hint">{t('Review does not contact the source. Clone uses configured credentials or SSH. Initial checkout may run configured Git filters. Submodules stay uninitialized.')}</p><div className="graph-action-footer"><button disabled={writing} onClick={() => setPreview(null)}>{t('Back')}</button><button className="primary" disabled={locked} onClick={() => void clone()}>{t('Clone & open graph')}</button></div></div>}
     {writing && <div className="discard-progress" role="status" aria-busy="true"><div><Icon name="refresh" className="loading-spin" size={14}/>{t(progress?.phase === 'verifying-clone' ? 'Verifying cloned repository…' : progress?.phase === 'cloning' ? 'Transferring repository and checking out files…' : 'Preparing clone…')}</div><progress aria-label={t('Clone progress')}/><small>{t('Transfer size is unknown; progress is shown by phase.')}</small></div>}

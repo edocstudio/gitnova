@@ -1,5 +1,5 @@
 #![cfg(unix)]
-//! Real Git + loopback HTTPS challenge. No user's Keychain, network remote or repo is used.
+//! Real Git with a loopback HTTPS challenge and a local SSH stand-in. No user's Keychain, network remote or repo is used.
 use gitnova_domain::*;
 use gitnova_git::{GitCli, RemoteWriter};
 use std::{
@@ -299,4 +299,54 @@ print(server.server_port,flush=True);server.serve_forever()
         "git_redirect"
     );
     assert!(!root.join("leaked").exists());
+}
+
+#[test]
+fn ssh_keeps_the_requested_port_and_uses_the_repositories_ssh_command() {
+    // Exercise Git transport selection without contacting an SSH host or reading keys.
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    git(root, &["init", "-b", "main"]);
+    git(root, &["config", "user.name", "Fixture"]);
+    git(root, &["config", "user.email", "fixture@example.invalid"]);
+    git(root, &["config", "core.hooksPath", "/dev/null"]);
+    git(root, &["commit", "--allow-empty", "-m", "SSH fixture"]);
+    git(root, &["init", "--bare", "remote.git"]);
+    let script = root.join("fixture-ssh");
+    fs::write(&script, r#"#!/bin/sh
+set -eu
+test -z "${GITNOVA_CREDENTIAL_TARGETS:-}"
+case "$*" in
+  *"-p 2222 git@work.invalid git-upload-pack '/team/project.git'") exec git upload-pack remote.git ;;
+  *"-p 2222 git@work.invalid git-receive-pack '/team/project.git'") exec git receive-pack remote.git ;;
+  *) exit 1 ;;
+esac
+"#).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+    git(root, &["config", "core.sshCommand", "./fixture-ssh"]);
+    git(root, &["config", "ssh.variant", "ssh"]);
+    git(
+        root,
+        &[
+            "remote",
+            "add",
+            "origin",
+            "ssh://git@work.invalid:2222/team/project.git",
+        ],
+    );
+    let before = fs::read(root.join(".git/config")).unwrap();
+    let request = PushRequest {
+        branch: "main".into(),
+        oid: git(root, &["rev-parse", "HEAD"]),
+        remote: "origin".into(),
+        remote_branch: "main".into(),
+        set_upstream: false,
+        buffered_https: false,
+    };
+    let preview = GitCli.preview_push(root, &request).unwrap();
+    assert!(preview.blocked_reason.is_none());
+    GitCli.apply_push(root, &request, &preview.token).unwrap();
+    GitCli.fetch_remote(root, "origin", None).unwrap();
+    assert_eq!(git(root, &["rev-parse", "origin/main"]), request.oid);
+    assert_eq!(fs::read(root.join(".git/config")).unwrap(), before);
 }

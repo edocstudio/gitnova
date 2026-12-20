@@ -137,16 +137,29 @@ fn helper_value(executable: &Path) -> String {
 }
 
 pub(crate) fn transport_error(code: &str, message: String) -> AppError {
-    if message.contains("terminal prompts disabled")
+    // Preserve git_auth so push preflight can forward guidance without echoing
+    // the server, key fingerprint, account or local path from the raw error.
+    if message.contains("Host key verification failed")
+        || message.contains("REMOTE HOST IDENTIFICATION HAS CHANGED")
+    {
+        AppError::new("git_auth", "SSH host verification failed. Confirm the host and its fingerprint with your administrator before updating known_hosts.")
+    } else if message.lines().any(|line| {
+        line.split_once("Permission denied (")
+            .and_then(|(_, rest)| rest.split_once(')'))
+            .is_some_and(|(methods, _)| methods.split(',').any(|method| method == "publickey"))
+    }) {
+        AppError::new("git_auth", "SSH key authentication failed. Check the SSH URL, your SSH agent or ~/.ssh/config, and the public key registered with the host.")
+    } else if message.contains("returned error: 403") {
+        AppError::new("git_auth", "Git access denied (403). Check repository permissions and token access for this operation.")
+    } else if message.contains("terminal prompts disabled")
         || message.contains("Authentication failed")
         || message.contains("HTTP Basic: Access denied")
         || message.contains("could not read Username")
         || message.contains("could not read Password")
         || message.contains("returned error: 401")
-        || message.contains("returned error: 403")
         || message.contains("Invalid username or token")
     {
-        AppError::new("git_auth", "Git authentication failed. Reconnect the matching host account in Settings, or check Git credentials/SSH. The account needs repository access and permission for this operation.")
+        AppError::new("git_auth", "Git authentication failed. For HTTPS, connect a personal access token in Settings → Connections or check your Git credential helper.")
     } else if message.contains("submodule paths contain changes that can")
         && message.contains("not be found on any remote")
     {
@@ -335,6 +348,40 @@ mod windows_path_tests {
 #[cfg(test)]
 mod transport_error_tests {
     use super::transport_error;
+
+    #[test]
+    fn transport_auth_guidance_matches_the_failure_without_raw_details() {
+        for (detail, hint) in [
+            ("Permission denied (publickey).", "SSH agent"),
+            (
+                "Permission denied (gssapi-with-mic,publickey,password).",
+                "SSH agent",
+            ),
+            ("Host key verification failed.", "fingerprint"),
+            (
+                "WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!",
+                "fingerprint",
+            ),
+            (
+                "The requested URL returned error: 401",
+                "personal access token",
+            ),
+            ("The requested URL returned error: 403", "permissions"),
+        ] {
+            let error = transport_error("git_exit_128", format!("private.example: {detail}"));
+            assert_eq!(error.code, "git_auth");
+            assert!(error.message.contains(hint));
+            assert!(!error.message.contains("private.example"));
+        }
+        for detail in [
+            "Permission denied (os error 13)",
+            "Permission denied (password).",
+        ] {
+            let error = transport_error("git_write_failed", detail.into());
+            assert_eq!(error.code, "git_write_failed");
+            assert_eq!(error.message, detail);
+        }
+    }
 
     #[test]
     fn unpublished_children_have_actionable_errors_without_remote_details() {

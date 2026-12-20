@@ -1618,7 +1618,7 @@ test('Settings keeps global language and connections independent of repository s
 });
 
 test('global company connections pair GitLab or GitHub with Jenkins without opening a repository',async({page},testInfo)=>{
- await connectRealCore(page,join(folder,'global-settings.json'));const hosts=new Map<string,string>(),jenkins=new Map<string,string>();const commands:unknown[]=[];
+ await connectRealCore(page,join(folder,'global-settings.json'));const hosts=new Map<string,string>(),jenkins=new Map<string,string>();const commands:{command:string;args:unknown}[]=[];
  await page.exposeBinding('globalAccounts',async(_source,command:string,args:{profile?:{provider:string;origin:string};controller?:string;username?:string})=>{
   commands.push({command,args});if(command==='host_account'||command==='connect_host'){
    const p=args.profile!;if(command==='connect_host')hosts.set(p.origin,p.provider==='gitlab'?'alice-a':'bob-b');
@@ -1631,12 +1631,16 @@ test('global company connections pair GitLab or GitHub with Jenkins without open
  await page.addInitScript(()=>{const w=window as unknown as {__TAURI_INTERNALS__:{invoke:(c:string,a:unknown)=>Promise<unknown>};globalAccounts:(c:string,a:unknown)=>Promise<unknown>};const original=w.__TAURI_INTERNALS__.invoke;w.__TAURI_INTERNALS__.invoke=(c,a)=>['host_account','connect_host','jenkins_account','connect_jenkins_account'].includes(c)?w.globalAccounts(c,a):original(c,a);});
  await page.goto('/');await page.getByRole('button',{name:'Settings',exact:true}).click();const settings=page.locator('.settings-dialog');await settings.getByRole('tab',{name:'Connections',exact:true}).click();
  for(const [label,provider,host,controller,user] of [['Company A','gitlab','https://git.a.example','https://ci.a.example','jenkins-a'],['Company B','github','https://git.b.example','https://ci.b.example','jenkins-b']]){
-  await settings.getByRole('button',{name:'Add connection',exact:true}).click();await settings.getByLabel('Company or connection name').fill(label);await settings.getByLabel('Git provider',{exact:true}).selectOption(provider);await settings.getByLabel('Git host HTTPS address').fill(host);await settings.getByRole('button',{name:'Add connection',exact:true}).click();
-  const card=settings.getByRole('article',{name:label,exact:true});await expect(card).toBeVisible();await card.getByRole('button',{name:'Connect',exact:true}).click();await expect(card).toContainText(provider==='gitlab'?'alice-a':'bob-b');
+  await settings.getByRole('button',{name:'Add connection',exact:true}).click();await settings.getByLabel('Company or connection name').fill(label);await settings.getByLabel('Git provider',{exact:true}).selectOption(provider);await settings.getByLabel('Git host HTTPS address').fill(host);
+  await settings.locator('.connection-add').getByRole('button',{name:provider==='gitlab'?'Add host only':'Connect with token…',exact:true}).click();
+  const card=settings.getByRole('article',{name:label,exact:true});await expect(card).toBeVisible();if(provider==='gitlab')await card.getByRole('button',{name:'Connect with token…',exact:true}).click();await expect(card).toContainText(provider==='gitlab'?'alice-a':'bob-b');
   await card.getByRole('button',{name:'Connect Jenkins…',exact:true}).click();await card.getByLabel('Jenkins controller URL').fill(controller);await card.getByLabel('Jenkins username').fill(user);await card.getByRole('button',{name:'Connect Jenkins account…',exact:true}).click();await expect(card).toContainText(user);
  }
  await expect(settings.locator('.settings-scope')).toHaveCount(0);expect(JSON.stringify(commands)).not.toContain('membershipId');expect(JSON.stringify(commands)).not.toContain('jobUrl');expect(JSON.stringify(commands)).not.toContain('oid');
- const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('gitnova.connections.v1')!));expect(stored).toHaveLength(2);expect(stored[0].jenkins.controller).toBe('https://ci.a.example');expect(stored[1].jenkins.controller).toBe('https://ci.b.example');
+ expect(commands.filter(entry=>entry.command==='host_account')).toHaveLength(1);
+ expect(commands.filter(entry=>entry.command==='connect_host')).toHaveLength(2);
+ const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('gitnova.connections.v1')!));expect(stored).toHaveLength(2);
+ expect(Object.keys(stored[0]).sort()).toEqual(['enabled','id','jenkins','label','origin','provider']);expect(stored[0].jenkins.controller).toBe('https://ci.a.example');expect(stored[1].jenkins.controller).toBe('https://ci.b.example');
  await page.screenshot({path:testInfo.outputPath('global-company-connections.png')});await page.keyboard.press('Escape');await page.reload();await page.getByRole('button',{name:'Settings',exact:true}).click();await settings.getByRole('tab',{name:'Connections',exact:true}).click();await expect(settings.getByRole('article',{name:'Company A',exact:true})).toContainText('alice-a');await expect(settings.getByRole('article',{name:'Company B',exact:true})).toContainText('jenkins-b');
  await settings.getByRole('button',{name:'Remove connection Company A',exact:true}).click();await settings.getByRole('button',{name:'Remove connection',exact:true}).click();await settings.getByRole('tab',{name:'Connections',exact:true}).click();await expect(settings.getByRole('article',{name:'Company A',exact:true})).toHaveCount(0);await expect(settings.getByRole('article',{name:'Company B',exact:true})).toBeVisible();expect(hosts.has('https://git.a.example')).toBe(true);
 });
@@ -1965,7 +1969,14 @@ test('connection commit identities separate hosts in Settings and real commits w
   await page.goto('/');await page.getByLabel('Add an existing repository').fill(repos[0]);await page.getByRole('button',{name:'Open',exact:true}).click();await page.locator('.working-row').click();
   await expect(page.locator('.commit-identity-notice')).toContainText('Fallback');
   await page.keyboard.press('Control+,');const settings=page.locator('dialog.settings-dialog');await settings.getByRole('tab',{name:'Connections',exact:true}).click();
-  for(const row of rows){const form=settings.getByRole('form',{name:`Commit identity for ${row.origin}`,exact:true});await form.getByLabel('Commit name',{exact:true}).fill(row.label);await form.getByLabel('Commit email',{exact:true}).fill(`${row.id}@example.invalid`);await form.getByRole('button',{name:'Save commit identity',exact:true}).click();await expect(form).toContainText(`Saved commit identity: ${row.label}`);}
+  await expect(settings.locator('.connection-commit-identity')).toHaveCount(0);
+  for(const row of rows){
+    const disclosure=settings.getByRole('article',{name:row.label,exact:true}).locator('.identity-disclosure summary');
+    await disclosure.click();
+    const form=settings.getByRole('form',{name:`Commit identity for ${row.origin}`,exact:true});await form.getByLabel('Commit name',{exact:true}).fill(row.label);
+    await disclosure.click();await disclosure.click();
+    await expect(form.getByLabel('Commit name',{exact:true})).toHaveValue(row.label);
+    await form.getByLabel('Commit email',{exact:true}).fill(`${row.id}@example.invalid`);await form.getByRole('button',{name:'Save commit identity',exact:true}).click();await expect(form).toContainText(`Saved commit identity: ${row.label}`);}
   await page.screenshot({path:testInfo.outputPath('connection-commit-identities.png')});await page.keyboard.press('Escape');await expect(settings).not.toBeVisible();
   for(let i=0;i<repos.length;i++){
     if(i){await page.locator('.repo-picker').click();await page.getByLabel('Add an existing repository').fill(repos[i]);await page.getByRole('button',{name:'Open',exact:true}).click();await page.locator('.working-row').click();}
@@ -2215,12 +2226,62 @@ test('graph shows outgoing and incoming MR badges with explicit direction and re
   expect(git(repo,['rev-parse','HEAD'])).toBe(base);expect(git(repo,['status','--porcelain'])).toBe(before);expect(reads).toBe(2);
 });
 
+test('Clone opens Connections directly, checks the local SSH agent on request and preserves drafts',async({page},testInfo)=>{
+ await connectRealCore(page,join(folder,'credential-drafts.json'));
+ let checks=0;
+ await page.exposeBinding('checkAgent',()=>++checks===1?{status:'empty',count:0}:{status:'ready',count:2});
+ await page.addInitScript(()=>{
+  const w=window as unknown as {checkAgent:()=>Promise<unknown>;__TAURI_INTERNALS__:{invoke:(c:string,a:unknown)=>Promise<unknown>}};
+  const invoke=w.__TAURI_INTERNALS__.invoke;
+  w.__TAURI_INTERNALS__.invoke=(c,a)=>c==='ssh_agent_status'?w.checkAgent():invoke(c,a);
+ });
+ await page.goto('/');
+ await page.getByLabel('Add an existing repository').fill(repository);
+ await page.getByRole('button',{name:'Open',exact:true}).click();
+ await page.locator('.repo-picker').click();
+ await page.locator('.clone-controls > summary').click();
+ const controls=page.locator('.clone-controls'),source=controls.getByLabel('Repository URL or local source');
+ await controls.getByLabel('New clone folder').fill(join(folder,'ssh-draft'));
+ await source.fill('https://user:placeholder@git.example/team/project.git');
+ await expect(controls.getByRole('button',{name:'Review clone'})).toBeDisabled();
+ await expect(controls.locator('.git-access')).toContainText('Remove credentials');
+ await source.fill('git@work:team/project.git');
+ await expect(controls.getByRole('button',{name:'Review clone'})).toBeEnabled();
+ const open=controls.getByRole('button',{name:'Manage connections…'});
+ await open.click();
+ const settings=page.locator('dialog[aria-labelledby="settings-title"]');
+ await expect(settings.getByRole('tab',{name:'Connections'})).toHaveAttribute('aria-selected','true');
+ expect(checks).toBe(0);
+ const check=settings.getByRole('button',{name:'Check SSH agent'});
+ await check.click();await expect(settings).toContainText('The agent has no keys.');
+ await check.click();await expect(settings).toContainText('Keys in agent: 2.');
+ await settings.getByRole('button',{name:'Add connection'}).click();
+ await settings.getByLabel('Git provider').selectOption('github');
+ const host=settings.getByLabel('Git host HTTPS address');
+ await expect(host).toHaveValue('https://github.com');
+ await host.fill('https://gitlab.com');
+ await settings.getByRole('button',{name:'Connect with token…'}).click();
+ await expect(settings.getByRole('alert')).toContainText('Choose the provider that matches this host.');
+ await host.fill('https://company.example/base');
+ await settings.getByRole('tab',{name:'General'}).click();
+ await settings.getByLabel('Language',{exact:true}).selectOption('th');
+ await settings.locator('#settings-tab-connections').click();
+ await expect(settings.locator('#connection-origin')).toHaveValue('https://company.example/base');
+ await expect(settings).toContainText('เชื่อมต่อด้วยโทเคน');
+ await settings.screenshot({path:testInfo.outputPath('connections-th.png')});
+ await page.keyboard.press('Escape');
+ await expect(controls.locator('#clone-source')).toHaveValue('git@work:team/project.git');
+ await expect(controls.locator('#clone-destination')).toHaveValue(join(folder,'ssh-draft'));
+ await expect(controls.locator('.repository-account button')).toBeFocused();
+ expect(checks).toBe(2);
+});
+
 test('clone browses connected repositories with five rows, search and source selection without cloning',async({page},testInfo)=>{
   let reads=0;
   await connectRealCore(page,join(folder,'repository-browser.json'));
   await page.exposeBinding('repositoriesFixture',async(_source,args:{profile:{origin:string};page:number})=>{
     reads++;expect(args.profile.origin).toBe('https://git.example');expect([1,2]).toContain(args.page);
-    return {repositories:Array.from({length:args.page===1?100:7},(_,index)=>{const i=(args.page-1)*100+index;return {project:`team/library-${i}`,cloneUrl:`https://git.example/team/library-${i}.git`,private:i%2===0};}),hasMore:args.page===1};
+    return {repositories:Array.from({length:args.page===1?100:7},(_,index)=>{const i=(args.page-1)*100+index;return {project:`team/library-${i}`,cloneUrl:`https://git.example/team/library-${i}.git`,sshUrl:i===106?'ssh://git@git.example:2222/team/library-106.git':undefined,private:i%2===0};}),hasMore:args.page===1};
   });
   await page.addInitScript(()=>{
     localStorage.setItem('gitnova.connections.v1',JSON.stringify([{id:'browse',label:'Fixture host',provider:'gitlab',origin:'https://git.example',enabled:true}]));
@@ -2234,7 +2295,15 @@ test('clone browses connected repositories with five rows, search and source sel
   await controls.getByLabel('New clone folder',{exact:true}).fill(join(folder,'not-cloned'));
   await browser.getByLabel('Search loaded repositories',{exact:true}).fill('library-106');await expect(browser.locator('.repository-browser-row')).toHaveCount(1);await browser.locator('.repository-browser-row').click();
   await expect(controls.getByLabel('Repository URL or local source',{exact:true})).toHaveValue('https://git.example/team/library-106.git');await expect(controls.getByLabel('New clone folder',{exact:true})).toHaveValue(join(folder,'not-cloned'));expect(existsSync(join(folder,'not-cloned'))).toBe(false);
+  await browser.getByRole('button',{name:'Use SSH for team/library-106'}).click();
+  await expect(controls.getByLabel('Repository URL or local source')).toHaveValue('ssh://git@git.example:2222/team/library-106.git');
+  await expect(controls.locator('.git-access')).toContainText('~/.ssh/config');
+  await expect(controls.getByLabel('New clone folder')).toHaveValue(join(folder,'not-cloned'));
   await controls.screenshot({path:testInfo.outputPath('repository-browser.png')});
+  await controls.getByRole('button',{name:'Review clone'}).click();
+  await expect(controls.locator('.clone-preview')).toContainText('ssh://git@git.example:2222/team/library-106.git');
+  await controls.getByRole('button',{name:'Back',exact:true}).click();
+  expect(existsSync(join(folder,'not-cloned'))).toBe(false);
   await page.locator('.clone-controls > summary').click();await page.locator('.clone-controls > summary').click();await browser.getByLabel('Connection / account',{exact:true}).selectOption('browse');await expect(browser.locator('.repository-browser-row')).toHaveCount(5);expect(reads).toBe(2);
 });
 
@@ -2711,7 +2780,13 @@ test('footer remote dialog migrates fetch and push URLs with review, locale and 
 test('remote endpoint dialog refuses stale confirmation and reloads external changes',async({page})=>{
  const repo=join(folder,'endpoint-stale');mkdirSync(repo);git(repo,['init','-b','main']);writeFileSync(join(repo,'file.txt'),'original\n');git(repo,['add','.']);git(repo,['commit','-m','Stale endpoint fixture']);git(repo,['remote','add','origin','https://old.example.invalid/a.git']);
  await connectRealCore(page,join(folder,'endpoint-stale.json'));await page.goto('/');await page.getByLabel('Add an existing repository').fill(repo);await page.getByRole('button',{name:'Open',exact:true}).click();await page.getByRole('button',{name:'Repository remote',exact:true}).click();
- const dialog=page.getByRole('dialog',{name:'Edit remote endpoint',exact:true}),fetch=dialog.getByLabel('Fetch URLs (one per line)',{exact:true});await expect(fetch).toHaveValue('https://old.example.invalid/a.git');await fetch.fill('https://new.example.invalid/a.git');await dialog.getByRole('button',{name:'Review remote change',exact:true}).click();await expect(dialog.getByRole('button',{name:'Save remote URLs',exact:true})).toBeVisible();
+ const dialog=page.getByRole('dialog',{name:'Edit remote endpoint',exact:true}),fetch=dialog.getByLabel('Fetch URLs (one per line)',{exact:true});await expect(fetch).toHaveValue('https://old.example.invalid/a.git');await fetch.fill('https://github.com/example/fixture.git');
+ await dialog.getByRole('button',{name:'Use SSH',exact:true}).click();
+ await expect(fetch).toHaveValue('git@github.com:example/fixture.git');
+ expect(git(repo,['remote','get-url','origin'])).toBe('https://old.example.invalid/a.git');
+ await dialog.getByRole('button',{name:'Use HTTPS',exact:true}).click();
+ await expect(fetch).toHaveValue('https://github.com/example/fixture.git');
+ await fetch.fill('https://new.example.invalid/a.git');await dialog.getByRole('button',{name:'Review remote change',exact:true}).click();await expect(dialog.getByRole('button',{name:'Save remote URLs',exact:true})).toBeVisible();
  git(repo,['remote','set-url','origin','https://external.example.invalid/a.git']);await dialog.getByRole('button',{name:'Save remote URLs',exact:true}).click();await expect(dialog.getByRole('alert')).toContainText('Remote configuration changed.');expect(git(repo,['remote','get-url','origin'])).toBe('https://external.example.invalid/a.git');await expect(dialog.getByRole('button',{name:'Review remote change',exact:true})).toBeDisabled();
  await dialog.getByRole('button',{name:'Reload current remote URLs',exact:true}).click();await expect(fetch).toHaveValue('https://external.example.invalid/a.git');await dialog.getByRole('button',{name:'Cancel',exact:true}).click();await expect(dialog).toHaveCount(0);
 });
