@@ -50,6 +50,16 @@ fn retained_read(git: &GitCli, admin: &Path, args: &[&str]) -> Result<Vec<u8>> {
     Ok(git.read(admin, &command, 8 * 1024 * 1024)?.bytes)
 }
 
+// Both rev-parse lines must point at the reviewed admin directory. Decode
+// them like retained_admin did: Git for Windows prints ordinary paths while
+// Rust uses verbatim paths. Do not follow aliases or normalize case here.
+fn retained_identity_matches(identity: &str, admin: &Path) -> bool {
+    identity.lines().count() == 2
+        && identity
+            .lines()
+            .all(|line| path_from_bytes(line.as_bytes().to_vec()).is_ok_and(|path| path == admin))
+}
+
 fn retained_snapshot(git: &GitCli, admin: &Path, child: &Path, target: &str) -> Result<Vec<u8>> {
     let blocked = |message: &str| AppError::new("submodule_blocked", message);
     if !admin.is_dir()
@@ -102,7 +112,7 @@ fn retained_snapshot(git: &GitCli, admin: &Path, child: &Path, target: &str) -> 
     )?;
     let identity = String::from_utf8(identity)
         .map_err(|_| blocked("Cached module metadata needs inspection before recovery."))?;
-    if identity.lines().count() != 2 || identity.lines().any(|value| Path::new(value) != admin) {
+    if !retained_identity_matches(&identity, admin) {
         return Err(blocked(
             "Cached module metadata needs inspection before recovery.",
         ));
@@ -775,6 +785,50 @@ pub fn apply(git: &GitCli, root: &Path, sub: &Submodule, mode: &str, token: &str
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn retained_identity_requires_both_directories_and_no_extra_fields() {
+        let dir = if cfg!(windows) {
+            "C:/repo/.git/modules/module with spaces"
+        } else {
+            "/repo/.git/modules/module with spaces"
+        };
+        let root = path_from_bytes(dir.as_bytes().to_vec()).unwrap();
+        assert!(retained_identity_matches(
+            &format!("{dir}\r\n{dir}\r\n"),
+            &root
+        ));
+        for identity in [
+            format!("{dir}\n"),
+            format!("{dir}\n{dir}\nextra\n"),
+            format!("{dir}-other\n{dir}\n"),
+            format!("{dir}\n{dir}-other\n"),
+        ] {
+            assert!(!retained_identity_matches(&identity, &root));
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn retained_identity_accepts_git_drive_and_unc_paths_without_changing_checkout() {
+        for (git, native) in [
+            (
+                "C:/Users/RUNNER~1/repo/.git/modules/child",
+                r"\\?\C:\Users\RUNNER~1\repo\.git\modules\child",
+            ),
+            (
+                "//server/share/repo/.git/modules/child",
+                r"\\?\UNC\server\share\repo\.git\modules\child",
+            ),
+        ] {
+            let admin = Path::new(native);
+            assert!(retained_identity_matches(&format!("{git}\n{git}\n"), admin));
+            assert!(!retained_identity_matches(
+                &format!("{git}\n{git}2\n"),
+                admin
+            ));
+        }
+    }
+
     #[test]
     fn source_display_redacts_userinfo_and_query_without_confusing_path_at_signs() {
         assert_eq!(

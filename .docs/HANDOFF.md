@@ -4,6 +4,23 @@ Updated: 2026-12-20 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
 first. This checkpoint supplements the latest user request and live Git/process
 state. Communicate with this user in Thai.
 
+## Windows submodule recovery and toolbar checks 1.30.2
+
+Branch `fix/windows-submodule-recovery-and-toolbar-checks` from `32c7294`.
+In [tag run #285](https://github.com/edocstudio/gitnova/actions/runs/50619640646)
+Windows rejected the cached checkout identity before inspecting the index.
+Both Git directory paths now use the same native decoder as the reviewed
+admin path. The toolbar test checks the current 36/31 px sizes on both sides
+of the 1100 px breakpoint. The PR workflow adds a targeted Windows job with
+Rust checks and two real-Git Playwright cases. Full release checks are unchanged.
+
+Local macOS checks passed for Rustfmt, core workspace Clippy, actionlint,
+the retained metadata filter, all 24 submodule update integration tests and
+three Playwright cases including offline recovery and Fetch/Pull. Drive and
+UNC tests require Windows. Hosted checks for this patch are pending a PR.
+Desktop 1.30.2 passed version, binary, ad-hoc signature and embedded UI checks.
+Attribution review still has 75 unresolved items. No notarization or publication. The v1.30.1 tag is unchanged.
+
 ## Rust CI fixes and pull request checks 1.30.1
 
 Branch `fix/rust-checks-before-release` from `d71b7fc`. The [v1.30.0 tag
