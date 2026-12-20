@@ -11,6 +11,42 @@ fn slug(value: &str) -> bool {
 fn namespace(value: &str) -> bool {
     value.len() <= 1024 && value.split('/').all(slug)
 }
+// Match the raw path before any URL parser can normalize dot segments or escapes.
+// The provider may advertise a different SSH port, never a different host or project.
+fn hosted_ssh_url(origin: &Url, project: &str, raw: &str) -> Option<String> {
+    let host = origin.host_str()?;
+    if origin.scheme() != "https"
+        || !host.as_bytes().first()?.is_ascii_alphanumeric()
+        || !host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b".-_".contains(&b))
+        || !namespace(project)
+        || project.starts_with('-')
+        || raw.len() > 4096
+    {
+        return None;
+    }
+    let (candidate, path) = if let Some(rest) = raw.strip_prefix("ssh://git@") {
+        let (authority, path) = rest.split_once('/')?;
+        let host = if let Some((name, port)) = authority.split_once(':') {
+            if port.len() > 5
+                || !port.bytes().all(|b| b.is_ascii_digit())
+                || port.parse::<u16>().ok()? == 0
+            {
+                return None;
+            }
+            name
+        } else {
+            authority
+        };
+        (host, path)
+    } else {
+        raw.strip_prefix("git@")?.split_once(':')?
+    };
+    (candidate.eq_ignore_ascii_case(host) && path.strip_suffix(".git") == Some(project))
+        .then(|| raw.to_owned())
+}
+
 fn token(
     request: &RepositoryCreateRequest,
     account: &str,
@@ -59,6 +95,8 @@ impl HostingClient<'_> {
         if rows.len() > 100 {
             return Err(err("Repository page exceeds its limit."));
         }
+        let origin = Url::parse(&self.context.origin).ok();
+        let ssh_field = if github { "ssh_url" } else { "ssh_url_to_repo" };
         let mut repositories = Vec::with_capacity(rows.len());
         for row in rows {
             let project = row
@@ -73,6 +111,10 @@ impl HostingClient<'_> {
             // Construct the source from the validated account host and exact project path.
             // Never trust a clone URL supplied by a different host in a provider response.
             let clone_url = format!("{}/{}.git", self.context.origin, project);
+            let ssh_url = row
+                .get(ssh_field)
+                .and_then(Value::as_str)
+                .and_then(|raw| hosted_ssh_url(origin.as_ref()?, project, raw));
             let private = if github {
                 row.get("private").and_then(Value::as_bool).unwrap_or(true)
             } else {
@@ -81,6 +123,7 @@ impl HostingClient<'_> {
             repositories.push(HostedRepository {
                 project: project.into(),
                 clone_url,
+                ssh_url,
                 private,
             });
         }
@@ -293,5 +336,43 @@ impl HostingClient<'_> {
             return Err(AppError::new("operation_unknown", "The created repository contains history or could not be verified empty. Inspect it before adding a remote or pushing."));
         }
         Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ssh_sources_require_the_exact_account_host_user_and_project() {
+        let origin = Url::parse("https://host.example:8443/base").unwrap();
+        let project = "group/team/demo";
+        let validate = |raw| hosted_ssh_url(&origin, project, raw);
+        for raw in [
+            "git@host.example:group/team/demo.git",
+            "ssh://git@host.example/group/team/demo.git",
+            "ssh://git@host.example:2222/group/team/demo.git",
+        ] {
+            assert_eq!(validate(raw).as_deref(), Some(raw));
+        }
+        for raw in [
+            "git@host.example.other:group/team/demo.git",
+            "git@host.example:group/team/other.git",
+            "git@host.example:/group/team/demo.git",
+            "git@host.example:group/team/demo.git\n",
+            "ssh://root@host.example/group/team/demo.git",
+            "ssh://git:password@host.example/group/team/demo.git",
+            "ssh://git@host.example@other.example/group/team/demo.git",
+            "ssh://git@host.example:0/group/team/demo.git",
+            "ssh://git@host.example:65536/group/team/demo.git",
+            "ssh://git@host.example:+22/group/team/demo.git",
+            "ssh://git@host.example/other/../group/team/demo.git",
+            "ssh://git@host.example/group/%74eam/demo.git",
+            "ssh://git@host.example/group/team/demo.git?query",
+            "ssh://git@host.example/group/team/demo.git#fragment",
+            "-oProxyCommand=anything",
+        ] {
+            assert_eq!(validate(raw), None, "{raw:?}");
+        }
     }
 }

@@ -3,6 +3,7 @@ mod acceptance;
 mod browser;
 mod command_slots;
 mod native_ci;
+mod ssh_agent;
 mod terminal;
 mod repository_watch;
 use gitnova_core::Application;
@@ -1266,6 +1267,10 @@ async fn commit_identity(
     run(state, move |a| a.commit_identity(&membership_id)).await
 }
 #[tauri::command]
+async fn ssh_agent_status(state: State<'_>) -> Result<ssh_agent::Status, AppError> {
+    run_background(state, |_| Ok(ssh_agent::check())).await
+}
+#[tauri::command]
 async fn host_account(state: State<'_>, profile: HostProfile) -> Result<HostingContext, AppError> {
     run(state, move |a| a.host_account(&profile)).await
 }
@@ -1691,6 +1696,7 @@ fn commands<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool + Sen
         commit_identity,
         repository_identity_settings,
         set_repository_commit_identity,
+        ssh_agent_status,
         host_account,
         connect_host,
         disconnect_host,

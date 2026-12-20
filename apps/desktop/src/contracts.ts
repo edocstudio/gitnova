@@ -188,7 +188,8 @@ export type WorkingFileText = {path:NativePath;text:string;token:string;maxBytes
 export interface OpenBranchRequest {number:number;title:string;draft:boolean;url:string;sourceBranch:string;targetBranch:string;sourceProjectId:string|null}
 export interface BranchRequests {provider:string;origin:string;project:string;projectId:string;remote:string;requests:OpenBranchRequest[];partial:boolean;checkedAt:number}
 
-export interface HostedRepository {project:string;cloneUrl:string;private:boolean}
+export interface HostedRepository {project:string;cloneUrl:string;sshUrl?:string;private:boolean}
+export interface SshAgentStatus {status:'ready'|'empty'|'unavailable'|'unsupported';count:number}
 export interface HostedRepositories {repositories:HostedRepository[];hasMore:boolean}
 
 export interface CommitHistoryPreview {redo:boolean;branch:string;commitOid:string;parentOid:string|null;subject:string;recoveryRef:string;token:string;blockedReason:string|null}

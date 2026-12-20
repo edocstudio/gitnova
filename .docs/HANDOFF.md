@@ -1,8 +1,25 @@
 # GitNova session handoff
 
-Updated: 2026-12-18 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
+Updated: 2026-12-20 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
 first. This checkpoint supplements the latest user request and live Git/process
 state. Communicate with this user in Thai.
+
+## Git credentials and faster setup 1.29.0
+
+Branch `feat/git-auth-workflows` from `f946d62`. Clone and first Push open
+Connections directly. The native personal access token prompt verifies the host
+account. SSH uses system configuration and the optional local agent check
+returns status and key count. Hosted selection keeps validated same-host SSH
+ports. Custom aliases and alternative hosts require the exact URL. See
+[the workflow](../docs/ux/workflows.md#git-authentication).
+
+TypeScript, 115 frontend tests, 15 selected Playwright cases and 64 Rust tests
+passed. Tests used temporary repositories, a loopback HTTPS server, a local
+SSH transport stand-in on port 2222 and simulated agent responses. The isolated
+OS credential-store round trip was ignored. No live provider, personal keys,
+native prompt or interactive WebView tests. Desktop 1.29.0 verified via plist,
+signature, executable comparison and bundled UI. Local ad-hoc build only.
+Vite reported a 664.52 kB minified entry. No launch-time benchmark was run.
 
 ## Submodule setup and dependency updates 1.28.0
 

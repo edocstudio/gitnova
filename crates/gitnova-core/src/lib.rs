@@ -1028,7 +1028,7 @@ impl Application {
                 } else if remote_partial && error.code == "git_redirect" {
                     receipt.recovery=Some("Inspect the configured clone URL and current Git state before retrying. No redirect was followed and no automatic retry or remote URL change was attempted.".into());
                 } else if remote_partial && kind == "push_branch" && error.code == "git_auth" {
-                    receipt.recovery=Some("Authentication did not complete. Check the matching account in Settings and inspect the destination before retrying. No automatic retry was attempted.".into());
+                    receipt.recovery=Some("Check the credentials for this URL and inspect the destination before retrying. No automatic retry was attempted.".into());
                 } else if remote_partial && kind == "push_branch" {
                     receipt.recovery=Some("The remote may already contain the reviewed commit even if local tracking/upstream updates failed. Inspect the destination and local configuration before retrying. Push, cache refresh and upstream configuration are separate effects; no rollback or automatic retry was attempted.".into());
                 } else if remote_partial && kind == "ref_operation" {

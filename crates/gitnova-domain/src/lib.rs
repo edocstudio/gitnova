@@ -1712,6 +1712,8 @@ pub struct BranchRequests {
 pub struct HostedRepository {
     pub project: String,
     pub clone_url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ssh_url: Option<String>,
     pub private: bool,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -1,3 +1,5 @@
+import {GitAccess} from './GitAccess';
+import {gitAccess} from './git-access';
 import {useEffect,useId,useRef,useState} from 'react';
 import {api,errorMessage} from './api';
 import type {OperationReceipt,SubmoduleDeclaration,SubmoduleLifecyclePreview,SubmoduleLifecycleRequest} from './contracts';
@@ -54,8 +56,9 @@ export function SubmoduleLifecycle({
    }catch(e){if(serial===sourceSequence.current){setSource('');setError(errorMessage(e));}}
    finally{if(serial===sourceSequence.current)setSourceLoading(false);}
  }
+ const unsafeSource=!indexAction&&!selectedPath&&gitAccess(source)==='unsafe';
  async function review() {
-   if (flight.current || disabled) return;
+   if (flight.current || disabled || unsafeSource) return;
    flight.current = true;
    setBusy(true);
    setError('');
@@ -114,8 +117,8 @@ export function SubmoduleLifecycle({
      <button disabled={busy} onClick={onClose}>{t('Back')}</button>
      {!busy && <button disabled={disabled} onClick={() => void review()}>{t('Retry')}</button>}
    </div> : <form onSubmit={e=>{e.preventDefault();void review();}}>
- {!selectedPath&&<div className="submodule-add-fields">{!indexAction&&<>{Boolean(workspaceRepositories?.length)&&<><label>{t('Workspace repository')}<select value={sourceRepo} disabled={busy||disabled} onChange={e=>void selectSource(e.target.value)}><option value="">{t('Enter URL or local source')}</option>{workspaceRepositories?.map(repo=><option key={repo.id} value={repo.id}>{repo.name}</option>)}</select></label></>}<label htmlFor={sourceId}>{t('Repository URL or local source')}</label><input id={sourceId} aria-describedby={`${sourceId}-help`} value={source} disabled={busy||disabled} maxLength={8192} placeholder="https://git.example.com/team/library.git" onChange={e=>{sourceSequence.current++;setSourceLoading(false);setSourceRepo('');setSource(e.target.value);}} onBlur={()=>suggest(source)}/><small id={`${sourceId}-help`}>{t('The repository to download, or an existing local Git repository to register.')}</small></>}<label htmlFor={pathId}>{t('Submodule folder')}</label><input id={pathId} aria-describedby={`${pathId}-help`} value={path} disabled={busy||disabled} maxLength={512} placeholder="packages/library" onChange={e=>setPath(e.target.value)}/><small id={`${pathId}-help`}>{t('Where it belongs inside the current repository. Example: packages/library. This is a relative folder, not a second repository URL.')}</small>{!indexAction&&<p className="hint">{t('Source repository → folder in this repository')}: <code>{source||'…'} → {path||'…'}</code></p>}</div>}{selectedPath&&<p><code>{selectedPath}</code></p>}
- <div className="submodule-confirm"><button type="button" disabled={busy} onClick={onClose}>{t('Cancel')}</button><button disabled={busy||disabled||sourceLoading||!path||!indexAction&&!selectedPath&&!source}>{t('Review registration change')}</button></div></form>}
+ {!selectedPath&&<div className="submodule-add-fields">{!indexAction&&<>{Boolean(workspaceRepositories?.length)&&<><label>{t('Workspace repository')}<select value={sourceRepo} disabled={busy||disabled} onChange={e=>void selectSource(e.target.value)}><option value="">{t('Enter URL or local source')}</option>{workspaceRepositories?.map(repo=><option key={repo.id} value={repo.id}>{repo.name}</option>)}</select></label></>}<label htmlFor={sourceId}>{t('Repository URL or local source')}</label><input id={sourceId} aria-describedby={`${sourceId}-help`} value={source} disabled={busy||disabled} maxLength={8192} placeholder="https://git.example.com/team/library.git" onChange={e=>{sourceSequence.current++;setSourceLoading(false);setSourceRepo('');setSource(e.target.value);}} onBlur={()=>suggest(source)}/><small id={`${sourceId}-help`}>{t('The repository to download, or an existing local Git repository to register.')}</small>{source&&<GitAccess url={source}/>}</>}<label htmlFor={pathId}>{t('Submodule folder')}</label><input id={pathId} aria-describedby={`${pathId}-help`} value={path} disabled={busy||disabled} maxLength={512} placeholder="packages/library" onChange={e=>setPath(e.target.value)}/><small id={`${pathId}-help`}>{t('Where it belongs inside the current repository. Example: packages/library. This is a relative folder, not a second repository URL.')}</small>{!indexAction&&<p className="hint">{t('Source repository → folder in this repository')}: <code>{unsafeSource?'…':source||'…'} → {path||'…'}</code></p>}</div>}{selectedPath&&<p><code>{selectedPath}</code></p>}
+ <div className="submodule-confirm"><button type="button" disabled={busy} onClick={onClose}>{t('Cancel')}</button><button disabled={busy||disabled||unsafeSource||sourceLoading||!path||!indexAction&&!selectedPath&&!source}>{t('Review registration change')}</button></div></form>}
    {error && <p className="inline-error" role="alert">{t(error)}</p>}
  </div>;
 }

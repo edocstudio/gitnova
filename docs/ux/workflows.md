@@ -2,6 +2,24 @@
 
 Copy the repository web link beside its workspace entry or from the selected Releases inspector. Both use the repository’s origin (or its sole remote) on demand so sharing another project does not switch the active checkout.
 
+## Git authentication
+
+The graph cannot identify which key an SSH agent can offer or accept a private token.
+Keep the two methods together in Settings → Connections. The token action opens the
+native prompt for a specific HTTPS host. An optional local SSH agent check reports
+only availability and key count. It cannot confirm access to a server. Users manage
+keys in their system agent or SSH config and register the public key with the host.
+An API account is still needed to browse private projects, PRs and CI over HTTPS.
+Keep the optional commit author form collapsed within each host so a long account
+list stays scannable. Load it on first expansion and retain edits across collapses.
+
+Show the method beside a draft URL so the user can catch a mismatch before review.
+Clone and first Push open Connections directly and preserve the draft when returning.
+The hosted picker offers SSH only for a provider-supplied address matching the
+account host and project. For aliases, other hosts or custom paths, paste the full
+URL. Keep the exact port. Changing the selection only edits a draft. Existing remotes
+still require explicit review and confirmation in Edit remote endpoint.
+
 ## Kustomize image versions
 
 Use the existing repository Settings and workspace Releases views. Configure a deploy
