@@ -1,3 +1,4 @@
+import { pickerKey } from './picker-keys';
 import { RepositoryLink } from './RepositoryLink';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, errorMessage } from './api';
@@ -15,6 +16,7 @@ export function RepositoryList({ catalog, workspace, selectedStatus, blocked, on
   managementBlock:(id:string)=>string;
   terminalActive:(id:string)=>boolean; onEndTerminal:(id:string)=>void;
 }) {
+  const filter = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState(initialView?.query ?? '');
   const [editing,setEditing]=useState<{id:string;name:string;path:string;originalName:string;originalPath:string;remove:boolean}|null>(null);
   const [saving,setSaving]=useState(false);
@@ -57,11 +59,13 @@ export function RepositoryList({ catalog, workspace, selectedStatus, blocked, on
   const [page, setPage] = useState(() => initialView?.page ?? Math.floor(Math.max(0, entries.findIndex(entry => entry.id === workspace.selectedId)) / PAGE_SIZE));
   const viewCallback=useRef(onViewChange);viewCallback.current=onViewChange;
   useEffect(()=>{viewCallback.current?.({query,page});},[query,page]);
-  const matches = useMemo(() => { const text = searchable(query.trim()); return entries.filter(entry => entry.search.includes(text)); }, [entries, query]);
+  const matches = useMemo(() => { const text = searchable(query.trim()); return text ? entries.filter(entry => entry.search.includes(text)) : entries; }, [entries, query]);
   const pageCount = Math.max(1, Math.ceil(matches.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount - 1);
   const visible = matches.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
-  const visibleKey = visible.map(entry => entry.id).join(',');
+  const visibleKey = JSON.stringify(visible.map(entry => [entry.id, entry.path]));
+  const changeFilter = (next: string) => { setQuery(next); setPage(0); };
+  const openUnique = matches.length === 1 ? () => onSelect(matches[0].id) : undefined;
   const [statuses, setStatuses] = useState<Record<string, RepoStatus | string>>({});
   useEffect(() => {
     let cancelled = false;
@@ -76,18 +80,22 @@ export function RepositoryList({ catalog, workspace, selectedStatus, blocked, on
         catch (error) { if (!cancelled) setStatuses(old => ({ ...old, [entry.id]: errorMessage(error) })); }
       }
     };
-    queueMicrotask(() => { if (!cancelled) void Promise.all([worker(), worker()]); });
-    return () => { cancelled = true; };
+    // Filter the names immediately. Avoid starting Git for each intermediate page of a typed query.
+    const timer = setTimeout(() => { if (!cancelled) void Promise.all([worker(), worker()]); }, query.trim() ? 120 : 0);
+    return () => { cancelled = true; clearTimeout(timer); };
     // Only the visible membership identities need status reads. Typing a query
     // with the same results and graph polling must not restart these workers.
   }, [visibleKey, blocked]);
-  return <div className="repo-list">
+  return <div className="repo-list" onKeyDown={event => pickerKey(event, filter.current,
+    '.repo-option-main:enabled', () => changeFilter(''), openUnique)}>
     <p className="field-label">{t('Repositories')} <span>{t('Pinned & recent')}</span></p>
-    {entries.length > 0 && <div className="repo-filter"><Icon name="search" size={14}/><input aria-label={t('Search repositories')} placeholder={t('Name or local path…')} value={query} maxLength={512} disabled={blocked} onChange={event => { setQuery(event.target.value); setPage(0); }}/>{query && <button className="icon-button" aria-label={t('Clear repository search')} disabled={blocked} onClick={() => { setQuery(''); setPage(0); }}><Icon name="close" size={13}/></button>}</div>}
+    {entries.length > 0 && <div className="repo-filter"><Icon name="search" size={14}/><input ref={filter} aria-label={t('Search repositories')} aria-keyshortcuts="ArrowDown ArrowUp Escape Enter" placeholder={t('Name or local path…')} value={query} maxLength={512} disabled={blocked} onChange={event => changeFilter(event.target.value)}/>
+      {matches.length > 0 && <kbd aria-hidden="true">{query.trim() && openUnique ? '↵' : '↑ ↓'}</kbd>}
+      {query && <button className="icon-button" aria-label={t('Clear repository search')} disabled={blocked} onClick={() => { changeFilter(''); filter.current?.focus(); }}><Icon name="close" size={13}/></button>}</div>}
     <div className="repo-page">{visible.map(entry => {
       const status = entry.id === workspace.selectedId && selectedStatus ? selectedStatus : statuses[entry.id];
       return <div className={`repo-option ${entry.id === workspace.selectedId ? 'active' : ''}`} key={entry.id} onContextMenu={event=>{event.preventDefault();openEditor(entry);}}>
-        <button className="repo-option-main" title={entry.path} disabled={blocked} onClick={() => onSelect(entry.id)}><Icon name="folder"/><span><strong>{entry.name}</strong><small>{typeof status === 'string' ? t('Unavailable · {0}', [status]) : status ? `${status.bare ? t('bare') : status.branch ?? t('detached HEAD')}${status.dirty ? t(' · {0} changes', [status.changedEntries]) : t(' · clean')}` : t('Reading status…')}</small><small className="repo-option-path">{entry.path}</small></span>{entry.id === workspace.selectedId && <Icon name="check" size={14}/>}</button>
+        <button className="repo-option-main" aria-current={entry.id === workspace.selectedId || undefined} title={entry.path} disabled={blocked} onClick={() => onSelect(entry.id)}><Icon name="folder"/><span><strong>{entry.name}</strong><small>{typeof status === 'string' ? t('Unavailable · {0}', [status]) : status ? `${status.bare ? t('bare') : status.branch ?? t('detached HEAD')}${status.dirty ? t(' · {0} changes', [status.changedEntries]) : t(' · clean')}` : t('Reading status…')}</small><small className="repo-option-path">{entry.path}</small></span>{entry.id === workspace.selectedId && <Icon name="check" size={14}/>}</button>
         <RepositoryLink id={entry.id} name={entry.name} disabled={blocked} compact/>
         <button className={`icon-button pin ${entry.pinned ? 'pinned' : ''}`} aria-label={t(entry.pinned ? 'Unpin {0}' : 'Pin {0}', [entry.name])} aria-pressed={entry.pinned} disabled={blocked} onClick={() => { setPage(0); onPin(entry.id); }}><Icon name="star" size={15}/></button>
         <button className="icon-button repo-manage" aria-label={t('Manage repository {0}',[entry.name])} aria-expanded={editing?.id===entry.id} disabled={blocked} onClick={()=>openEditor(entry)}>⋯</button>

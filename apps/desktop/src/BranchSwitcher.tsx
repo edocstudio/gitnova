@@ -1,3 +1,4 @@
+import { pickerKey } from './picker-keys';
 import { VirtualFileRows } from './VirtualFileRows';
 import { BranchDeletion } from './BranchDeletion';
 import {WorkPreparation, needsWorkPreparation} from './WorkPreparation';
@@ -18,14 +19,15 @@ export function BranchSwitcher({ repository, tracking = [], membershipId, status
   useEffect(() => { if ((contextActive || blocked) && !inFlight.current) setOpen(false); }, [contextActive, blocked]);
   useEffect(() => {
     if (!open) return; const version = ++request.current; setLoading(true); setError(''); setReceipt(null); setPreview(null); setRemotePreview(null); setQuery('');
-    Promise.all([api.branches(membershipId), api.remoteBranches(membershipId)]).then(([local, remote]) => { if (version === request.current) { setBranches(local); setRemotes(remote); } }).catch(e => { if (version === request.current) setError(errorMessage(e)); }).finally(() => { if (version === request.current) { setLoading(false); requestAnimationFrame(() => input.current?.focus()); } });
+    Promise.all([api.branches(membershipId), api.remoteBranches(membershipId)]).then(([local, remote]) => { if (version === request.current) { setBranches(local); setRemotes(remote); } }).catch(e => { if (version === request.current) setError(errorMessage(e)); }).finally(() => { if (version === request.current) { setLoading(false); } });
     return () => { request.current++; };
   }, [membershipId, open]);
   useEffect(() => {
+    if (!open) return;
     const pointer = (event: PointerEvent) => { if ((event.target as Element)?.closest?.('dialog[open]')) return; if (!inFlight.current && !root.current?.contains(event.target as Node)) setOpen(false); };
-    const key = (event: KeyboardEvent) => { if ((event.target as Element)?.closest?.('dialog[open]')) return; if (event.key === 'Escape' && open && !inFlight.current) { event.preventDefault(); event.stopImmediatePropagation(); setOpen(false); root.current?.querySelector<HTMLButtonElement>('.branch-current')?.focus(); } };
-    document.addEventListener('pointerdown', pointer); document.addEventListener('keydown', key, true);
-    return () => { document.removeEventListener('pointerdown', pointer); document.removeEventListener('keydown', key, true); };
+    const key = (event: KeyboardEvent) => { if ((event.target as Element)?.closest?.('dialog[open]')) return; if (event.key === 'Escape' && !event.defaultPrevented && !event.isComposing && !inFlight.current) { event.preventDefault(); event.stopImmediatePropagation(); setOpen(false); root.current?.querySelector<HTMLButtonElement>('.branch-current')?.focus(); } };
+    document.addEventListener('pointerdown', pointer); document.addEventListener('keydown', key);
+    return () => { document.removeEventListener('pointerdown', pointer); document.removeEventListener('keydown', key); };
   }, [open]);
   const choose = async (branch: string) => {
     if (blocked || inFlight.current) return;
@@ -57,34 +59,48 @@ export function BranchSwitcher({ repository, tracking = [], membershipId, status
   };
   const changeScope = (next: 'local' | 'remote') => { request.current++; setScope(next); setPreview(null); setRemotePreview(null); setReceipt(null); setError(''); setLoading(false); input.current?.focus(); };
   const byBranch = useMemo(() => new Map(tracking.map(item => [item.branch, item])), [tracking]);
-  const search = query.toLowerCase();
-  const localMatches = useMemo(() => search ? branches.filter(branch => branch.name.toLowerCase().includes(search)) : branches, [branches, search]);
+  const search = query.trim().toLowerCase();
+  const localNames = useMemo(() => branches.map(branch => branch.name.toLowerCase()), [branches]);
+  const remoteNames = useMemo(() => remotes.branches.map(branch => (branch.remote + '/' + branch.name).toLowerCase()), [remotes]);
+  const localMatches = useMemo(() => search && scope === 'local'
+    ? branches.filter((_, index) => localNames[index].includes(search)) : branches, [branches, localNames, search, scope]);
   const remoteMatches = useMemo(() => {
     const groups = new Map<string, RemoteBranch[]>();
-    for (const branch of remotes.branches) {
-      if (search && !(branch.remote + '/' + branch.name).toLowerCase().includes(search)) continue;
+    if (scope !== 'remote') return groups;
+    for (const [index, branch] of remotes.branches.entries()) {
+      if (search && !remoteNames[index].includes(search)) continue;
       const group = groups.get(branch.remote);
       if (group) group.push(branch);
       else groups.set(branch.remote, [branch]);
     }
     return groups;
-  }, [remotes, search]);
+  }, [remotes, remoteNames, search, scope]);
+  const matchCount = scope === 'local' ? localMatches.length
+    : [...remoteMatches.values()].reduce((sum, group) => sum + group.length, 0);
+  const clearSearch = () => { setQuery(''); input.current?.focus(); };
   const action = t(remotePreview ? remotePreview.create ? 'Create & open {0}' : 'Open & pull {0}' : 'Switch to {0}', [preview?.branch]);
   return <div className="branch-switcher" ref={root}>
     <button className="branch-current" aria-label={t("Switch branch")} aria-expanded={open} aria-controls="branch-picker" disabled={!status || status.bare || writing || blocked} title={receipt?.summary ? t(receipt.summary) : t("Open a local or remote branch")} onClick={() => { if (!open) setLoading(true); setOpen(!open); }}><Icon name="branch" size={15} /><span>{status?.branch ?? (status?.head ? t('Detached {0}', [status.head.slice(0, 8)]) : t('Reading…'))}</span>{status?.branch && <BranchTrackingBadge value={byBranch.get(status.branch)} oid={status.head}/>}<Icon name="chevron" size={13} /></button>
     <span className="visually-hidden" role="status">{receipt?.summary ? t(receipt.summary) : ''}</span>
-    {deleting && <BranchDeletion repository={repository} membershipId={membershipId} remote={scope === 'remote'}
+    {deleting && <BranchDeletion initialQuery={query} repository={repository} membershipId={membershipId} remote={scope === 'remote'}
       branches={scope === 'remote' ? remotes.branches : branches} blocked={blocked} onBusyChange={onBusyChange}
       onDone={onSwitched} onClose={() => { setDeleting(false); root.current?.querySelector<HTMLButtonElement>('.branch-current')?.focus(); }} />}
-    {open && <div id="branch-picker" className="branch-menu" role="region" aria-label={t("Open branch")}><div className="branch-menu-heading"><Icon name="branch" /><strong>{t("Open branch")}</strong>
+    {open && <div id="branch-picker" className="branch-menu"
+      onKeyDown={event => pickerKey(event, input.current, '.branch-window button:enabled', clearSearch)}
+      role="region" aria-label={t("Open branch")}><div className="branch-menu-heading"><Icon name="branch" /><strong>{t("Open branch")}</strong>
         <button className="danger-action" disabled={loading || writing || blocked || !!error} onClick={() => { setOpen(false); setDeleting(true); }}>
           <Icon name="trash" size={13} />{t('Delete branches…')}
         </button></div>
       <div className="branch-scopes" role="group" aria-label={t("Branch scope")}><button aria-pressed={scope === 'local'} disabled={loading || writing || blocked} onClick={() => changeScope('local')}>{t("Local")} <span>{branches.length}</span></button><button aria-pressed={scope === 'remote'} disabled={loading || writing || blocked} onClick={() => changeScope('remote')}>{t("Remotes")} <span>{remotes.branches.length}</span></button></div>
-      <input ref={input} aria-label={t("Find branch")} placeholder={scope === 'local' ? t("Find a local branch…") : t("Find a remote branch…")} value={query} onChange={event => setQuery(event.target.value)} disabled={loading || writing || blocked} />
+      <div className="repo-filter branch-filter">
+        <Icon name="search" size={14}/>
+        <input autoFocus ref={input} aria-keyshortcuts="ArrowDown ArrowUp Escape" aria-label={t("Find branch")} placeholder={scope === 'local' ? t("Find a local branch…") : t("Find a remote branch…")} value={query} onChange={event => setQuery(event.target.value)} disabled={writing || blocked} />
+        {!loading && (search ? <small role="status">{t('Matches · {0}', [matchCount])}</small> : <kbd aria-hidden="true">↑ ↓</kbd>)}
+        {query && <button className="icon-button" aria-label={t('Clear branch search')} disabled={writing || blocked} onClick={clearSearch}><Icon name="close" size={13}/></button>}
+      </div>
       <div className="branch-options">
-        {scope === 'local' ? <VirtualFileRows items={localMatches} itemKey={branch => branch.name}
-          className="branch-window" rowHeight={54} selection={preview?.branch ?? null}
+        {scope === 'local' ? <VirtualFileRows items={localMatches} itemKey={branch => branch.name} skip={branch=>branch.current}
+          className="branch-window" rowHeight={54} selection={search ? localMatches[0]?.name ?? null : preview?.branch ?? null}
           empty={!loading && <p className="hint">{branches.length ? t("No matching local branches.") : t("No committed local branches yet.")}</p>}>
           {branch => <button key={branch.name} aria-label={t("Select branch {0}", [branch.name])} title={branch.name}
             aria-pressed={!remotePreview && preview?.branch === branch.name} disabled={branch.current || loading || writing || blocked}
@@ -102,7 +118,7 @@ export function BranchSwitcher({ repository, tracking = [], membershipId, status
               </button>
             </div>
             <VirtualFileRows items={remoteMatches.get(remote) ?? []} itemKey={branch => branch.name}
-              className="branch-window" rowHeight={54} selection={remotePreview?.remote === remote ? remotePreview.remoteBranch : null}
+              className="branch-window" rowHeight={54} selection={search ? remoteMatches.get(remote)?.[0]?.name ?? null : remotePreview?.remote === remote ? remotePreview.remoteBranch : null}
               empty={<p className="hint">{query ? t("No matching remote branches.") : t("Fetch to discover branches.")}</p>}>
               {branch => <button key={branch.name} aria-label={t("Open remote {0}/{1}", [remote, branch.name])}
                 title={branch.name + ' · ' + t("Fetch the latest revision, then review its local branch")}

@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, errorMessage } from './api';
 import type { LocalBranch, RemoteBranch, RefOperationPreview, RemoteDeletePreview, OperationReceipt } from './contracts';
 import { t, useLocale } from './i18n';
+
+const PAGE_SIZE = 50;
 
 type Branch = LocalBranch | RemoteBranch;
 type Review = RefOperationPreview | RemoteDeletePreview;
@@ -42,22 +44,31 @@ async function remove(id: string, review: Review, afterLocalDelete: boolean) {
   return api.applyRefOperation(id, review.action, fresh.token);
 }
 
-export function BranchDeletion({ membershipId, repository, remote, branches, blocked, onBusyChange, onDone, onClose }: {
-  membershipId: string; repository: string; remote: boolean; branches: Branch[]; blocked: boolean;
+export function BranchDeletion({ initialQuery, membershipId, repository, remote, branches, blocked, onBusyChange, onDone, onClose }: {
+  initialQuery: string; membershipId: string; repository: string; remote: boolean; branches: Branch[]; blocked: boolean;
   onBusyChange: (busy: boolean) => void; onDone: (receipt: OperationReceipt) => Promise<void>; onClose: () => void;
 }) {
   useLocale();
   const dialog = useRef<HTMLDialogElement>(null);
   const running = useRef(false);
   const [phase, setPhase] = useState<Phase>('select');
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialQuery);
+  const [page, setPage] = useState(0);
+  const input = useRef<HTMLInputElement>(null);
+  const changeQuery = (value: string) => { setPage(0); setQuery(value); };
   const [selected, setSelected] = useState(new Set<Branch>());
   const [rows, setRows] = useState<Row[]>([]);
   const [active, setActive] = useState('');
   const [completed, setCompleted] = useState(0);
   const [refreshError, setRefreshError] = useState('');
-  const visible = branches.filter(branch => label(branch).toLowerCase().includes(query.trim().toLowerCase()));
-  const eligible = visible.filter(branch => !unavailable(branch));
+  const needle = query.trim().toLowerCase();
+  const matches = useMemo(() => needle ? branches.filter(branch => label(branch).toLowerCase().includes(needle)) : branches, [branches, needle]);
+  // Selection belongs to the full filter. Paging only bounds how many checkboxes are mounted.
+  const eligible = useMemo(() => matches.filter(branch => !unavailable(branch)), [matches]);
+  const selectedMatches = useMemo(() => eligible.reduce((count, item) => count + Number(selected.has(item)), 0), [eligible, selected]);
+  const pageCount = Math.max(1, Math.ceil(matches.length / PAGE_SIZE));
+  const currentPage = Math.min(pageCount - 1, page);
+  const visible = matches.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
   const ready = rows.filter(row => row.review && !row.error);
   const busy = phase === 'checking' || phase === 'deleting';
   const total = phase === 'checking' ? selected.size : rows.filter(row => row.review && !row.review.blockedReason).length;
@@ -126,13 +137,29 @@ export function BranchDeletion({ membershipId, repository, remote, branches, blo
   }
 
   return <dialog className="settings-dialog branch-deletion" ref={dialog} aria-label={title}
-    onCancel={event => { event.preventDefault(); if (!running.current) onClose(); }}>
+    onCancel={event => {
+      event.preventDefault();
+      if (running.current) return;
+      if (phase === 'select' && query) { changeQuery(''); input.current?.focus(); }
+      else onClose();
+    }}>
     <header><h2>{title}</h2><small>{repository}</small></header>
     {phase === 'select' ? <>
-      <input type="search" aria-label={t('Find branch')} placeholder={t('Find branch')} value={query} onChange={e => setQuery(e.target.value)} />
-      <label><input type="checkbox" disabled={!eligible.length} checked={eligible.length > 0 && eligible.every(item => selected.has(item))}
+      <input ref={input} type="search" aria-label={t('Find branch')} placeholder={t('Find branch')} value={query}
+        onChange={e => changeQuery(e.target.value)} onKeyDown={event => {
+          if (event.key !== 'Escape' || !query || event.nativeEvent.isComposing) return;
+          event.preventDefault(); event.stopPropagation(); changeQuery('');
+        }}/>
+      <label><input type="checkbox" disabled={!eligible.length} checked={eligible.length > 0 && selectedMatches === eligible.length}
+        ref={node => { if (node) node.indeterminate = selectedMatches > 0 && selectedMatches < eligible.length; }}
         onChange={event => toggle(eligible, event.target.checked)} />{t('Select all matching branches')} ({eligible.length})</label>
-      <div className="delete-list">
+      {selected.size > selectedMatches && <p className="hint" role="status">{t('{0} selected outside this search. Review includes them.', [selected.size - selectedMatches])}</p>}
+      {pageCount > 1 && <nav className="delete-pages" aria-label={t('Branch pages')}>
+        <button type="button" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>{t('Previous')}</button>
+        <span role="status">{t('Page {0} of {1}', [currentPage + 1, pageCount])}</span>
+        <button type="button" disabled={currentPage + 1 === pageCount} onClick={() => setPage(currentPage + 1)}>{t('Next')}</button>
+      </nav>}
+      <div className="delete-list" key={currentPage}>
         {visible.map(branch => <label key={label(branch)}>
           <input type="checkbox" aria-label={label(branch)} checked={selected.has(branch)} disabled={!!unavailable(branch)}
             onChange={event => toggle([branch], event.target.checked)} />

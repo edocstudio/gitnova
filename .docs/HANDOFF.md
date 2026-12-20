@@ -4,6 +4,27 @@ Updated: 2026-12-20 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
 first. This checkpoint supplements the latest user request and live Git/process
 state. Communicate with this user in Thai.
 
+## Desktop navigation and file review 1.30.0
+
+Branch `feat/desktop-workflow-polish` from `7d0759b`. See the
+[interaction notes](../docs/ux/workflows.md#shortcuts-and-local-paths).
+Added guarded shortcuts and folder drop, compact toolbars and errors, file
+filters, branch selection across pages and focused Releases reads. Graph
+scrolling and repository search keep transient state off the main render path.
+The guides and UI cover both languages. No Git command or credential change.
+
+TypeScript, 118 frontend tests and 33 distinct selected Playwright cases
+passed across incremental runs. Seven relevant cases were rerun after the
+virtual list changes. Fixtures used temporary repositories and a simulated
+Tauri event. No live provider, Finder drag or interactive native window check.
+Vite entry plus module preload went from ~1,123 kB to ~492 kB. Thai adds
+~451 kB before render. Launch time was not measured.
+Built the local ad-hoc macOS release and verified the Desktop installation
+by version, signature, executable comparison and embedded UI. No upload.
+Release output still reports 75 unresolved attribution items and skipped
+notarization.
+Optional follow-up is a live Finder drop check on macOS.
+
 ## Git credentials and faster setup 1.29.0
 
 Branch `feat/git-auth-workflows` from `f946d62`. Clone and first Push open

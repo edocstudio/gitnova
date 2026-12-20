@@ -55,9 +55,15 @@ function ConfigImage({config,env,times}:{config:ConfigEvidence;env:string;times:
     <small title={config.images?.revision}>{config.deployName} · {config.mapping.reference.replace(/^refs\/(heads|remotes)\//,'')} {config.images?.revision.slice(0,12)}</small>
     <small>{config.mapping.overlays[env]} · {config.mapping.container}</small></div>;
 }
-function ReleaseDetails({member,info,config,onConfirmed,environments,workspace,labels,production,onOpenRepository,navigationBusy}:RepositoryNavigation & {config?:ConfigEvidence;workspace:Workspace;labels:Map<string,string>;production:string;environments:string[];member:Membership;info?:ReleaseEvidence;onConfirmed:()=>void}){
+function ReleaseDetails({member,info,config,onConfirmed,environments,workspace,labels,production,onOpenRepository,navigationBusy,onDraft}:RepositoryNavigation & {onDraft:(id:string)=>void;config?:ConfigEvidence;workspace:Workspace;labels:Map<string,string>;production:string;environments:string[];member:Membership;info?:ReleaseEvidence;onConfirmed:()=>void}){
   const [form,setForm]=useState(''),[error,setError]=useState('');
   const [editing,setEditing]=useState(false);
+  const hasDraft=Boolean(form||editing);
+  useEffect(()=>{
+    if(!hasDraft)return;
+    onDraft(member.id);
+    return ()=>onDraft('');
+  },[member.id,hasDraft,onDraft]);
   const open=(url:string)=>{setError('');void api.openCiUrl(url).catch(e=>setError(errorMessage(e)));};
 
   const times=configUpdateTimes(config,environments);
@@ -129,17 +135,27 @@ function ReleaseCalendar({members,workspace,environments,labels,production,confi
   const newest=[...observedDays.keys()].sort().at(-1);
   const month=viewMonth||(newest??today).slice(0,7);
   const [year,monthNumber]=month.split('-').map(Number);
+  // Deploy repositories need not be part of the filtered results. Keep the
+  // first membership for each repository, as in the workspace mapping lookup.
+  const deploys=useMemo(()=>{
+    const byRepo=new Map<string,Membership>();
+    for(const member of workspace.memberships){
+      if(!byRepo.has(member.repositoryId))byRepo.set(member.repositoryId,member);
+    }
+    return byRepo;
+  },[workspace.memberships]);
   const historyRequests=useMemo(()=>members.flatMap(member=>{
     const config=configs[member.repositoryId];
-    const deploy=workspace.memberships.find(m=>m.repositoryId===config?.mapping.deployId);
-    if(source!=='Config updated'||!config?.images||!deploy)return [];
+    if(source!=='Config updated'||!config?.images)return [];
+    const deploy=deploys.get(config.mapping.deployId);
+    if(!deploy)return [];
     const overlays=Object.fromEntries(Object.entries(config.mapping.overlays).filter(([id,path])=>
       path && (env?[env]:environments).some(name=>name.toLowerCase()===id)));
     if(!Object.keys(overlays).length)return [];
     const mapping={...config.mapping,overlays};
     const key=JSON.stringify([workspaceId,deploy.id,mapping,config.images.revision,month]);
     return [{key,member,deploy,mapping}];
-  }),[members,workspace,workspaceId,configs,source,env,environments,month]);
+  }),[members,deploys,workspaceId,configs,source,env,environments,month]);
   type HistoryResult=Awaited<ReturnType<typeof api.kustomizeHistory>>;
   const cache=useRef(new Map<string,Promise<HistoryResult>>());
   const [results,setResults]=useState(new Map<string,HistoryResult>());
@@ -298,14 +314,25 @@ export function ReleaseOverview({workspace,onOpenRepository,navigationBusy}:{wor
   const [daily,setDaily]=useState(false);
   const [query,setQuery]=useState('');
   const [page,setPage]=useState(()=>Math.floor(Math.max(0,members.findIndex(m=>m.id===workspace.selectedId))/PAGE_SIZE));
-  const matches=useMemo(()=>{
-    const term=query.trim().normalize('NFC').toLowerCase();
-    return members.filter(m=>m.name.normalize('NFC').toLowerCase().includes(term));
-  },[members,query]);
+  const [draftId,setDraftId]=useState('');
+  const list=useRef<HTMLDivElement>(null);
+  const search=useRef<HTMLInputElement>(null);
+  const names=useMemo(()=>members.map(m=>m.name.normalize('NFC').toLowerCase()),[members]);
+  const term=query.trim().normalize('NFC').toLowerCase();
+  const matches=useMemo(()=>term?members.filter((_,i)=>names[i].includes(term)):members,[members,names,term]);
+  const showPage=(index:number)=>{
+    setPage(index);
+    if(list.current)list.current.scrollTop=0;
+  };
+  const filter=(value:string)=>{setQuery(value);showPage(0);};
   const pages=Math.max(1,Math.ceil(matches.length/PAGE_SIZE));
   const currentPage=Math.min(page,pages-1);
   const rows=useMemo(()=>matches.slice(currentPage*PAGE_SIZE,(currentPage+1)*PAGE_SIZE),[matches,currentPage]);
-  const requested=daily?matches:rows;
+  const draft=draftId?members.find(m=>m.id===draftId):undefined;
+  const requested=useMemo(()=>{
+    if(daily)return matches;
+    return draft&&!rows.includes(draft)?[draft,...rows]:rows;
+  },[daily,matches,draft,rows]);
   const schedule=useRef<(next:Membership[])=>void>(()=>{});
   const [report,setReport]=useState<FetchReport|null>(null);
   const [fetching,setFetching]=useState(false);
@@ -333,14 +360,9 @@ export function ReleaseOverview({workspace,onOpenRepository,navigationBusy}:{wor
   const [,confirmed]=useState(0);
   useEffect(()=>{
     let live=true;setStates({});setLoading(true);
-    const snapshots:Record<string,ConfigEvidence>={};
-    for(const member of members){
-      const config=cachedConfig(workspace,member.repositoryId,environments);
-      if(config)snapshots[member.repositoryId]=config;
-    }
-    setConfigs(snapshots);
+    setConfigs({});
+    const hydrated=new Set<string>();
     const imageReads=new Map<string,Promise<ConfigEvidence|undefined>>();
-    if(revision===0)for(const [repo,config] of Object.entries(snapshots))imageReads.set(repo,Promise.resolve(config));
     function updateImages(repo:string){
       const task=readImages(repo,workspace,environments).then(config=>{
         if(live&&imageReads.get(repo)===task){
@@ -394,6 +416,18 @@ export function ReleaseOverview({workspace,onOpenRepository,navigationBusy}:{wor
       }finally{running=false;if(live)setLoading(false);}
     }
     schedule.current=next=>{
+      // Snapshot lookup reads local storage and checks the mapping. Limit it
+      // to requested pages, just like the native reads, and reuse it on return.
+      const snapshots:Record<string,ConfigEvidence>={};
+      for(const {repositoryId:repo} of next){
+        if(hydrated.has(repo)||imageReads.has(repo))continue;
+        hydrated.add(repo);
+        const config=cachedConfig(workspace,repo,environments);
+        if(!config)continue;
+        snapshots[repo]=config;
+        if(revision===0)imageReads.set(repo,Promise.resolve(config));
+      }
+      if(Object.keys(snapshots).length)setConfigs(previous=>({...previous,...snapshots}));
       wanted=new Set(next.map(m=>m.id));
       pending=next.filter(m=>!evidence.has(m.id)||!imageReads.has(m.repositoryId)).reverse();
       if(!running){
@@ -407,13 +441,33 @@ export function ReleaseOverview({workspace,onOpenRepository,navigationBusy}:{wor
     return()=>{live=false;window.removeEventListener(mappingChanged,onMapping);window.removeEventListener('gitnova-ci-config',changed);};
   },[members,revision,workspace,environments,production]);
   useEffect(()=>{schedule.current(requested);},[requested,workspace,revision]);
-  const selected=rows.find(m=>m.id===focus)??rows[0];
+  // Typing in search or paging should not unmount an open editor. Only
+  // explicitly opening another repository changes the target of a draft.
+  const selected=draft??rows.find(m=>m.id===focus)??rows[0];
+  const focusRow=(index:number)=>list.current?.querySelectorAll<HTMLButtonElement>('.release-row')[index]?.focus();
+  const navigateRow=(event:React.KeyboardEvent<HTMLButtonElement>,index:number)=>{
+    if(event.altKey||event.metaKey||event.ctrlKey||event.shiftKey)return;
+    const last=rows.length-1;
+    switch(event.key){
+      case 'ArrowUp': if(index===0)search.current?.focus();else focusRow(index-1);break;
+      case 'ArrowDown': focusRow(Math.min(last,index+1));break;
+      case 'Home': focusRow(0);break;
+      case 'End': focusRow(last);break;
+      default:return;
+    }
+    event.preventDefault();
+  };
   return <div className="releases-page"><header><div><h1>{t('Releases')}</h1><small>{workspace.name} · {t('Workspace')}</small></div>
     <button aria-pressed={daily} onClick={()=>setDaily(value=>!value)}>{t('Release calendar')}</button>
-    <input type="search" aria-label={t('Search repositories')} placeholder={t('Search repositories')} maxLength={512} value={query}
-      onChange={e=>{setQuery(e.target.value);setPage(0);}}/>
+    <input ref={search} type="search" aria-label={t('Search repositories')} placeholder={t('Search repositories')} maxLength={512} value={query}
+      onChange={e=>filter(e.target.value)} onKeyDown={e=>{
+        if(e.nativeEvent.isComposing||e.altKey||e.metaKey||e.ctrlKey||e.shiftKey)return;
+        if(e.key==='Escape'&&query){e.preventDefault();e.stopPropagation();filter('');}
+        if(e.key==='ArrowDown'&&!daily&&rows.length){e.preventDefault();focusRow(0);}
+      }}/>
     <button disabled={fetching||navigationBusy||!members.length} onClick={()=>void startFetch()}><Icon name="pull" size={15}/>{t('Fetch workspace')}</button>
     <button disabled={loading||fetching} onClick={()=>refresh(v=>v+1)}><Icon name="refresh" size={15}/>{t(loading?'Checking…':'Refresh')}</button></header>
+    {term&&<small role="status" className="release-filter-scope">{t('Matches {0} of {1} · Fetch covers all {1}',[matches.length,members.length])}</small>}
     {report&&<div className="workspace-fetch-result">
       {fetching&&<div className="fetch-meter" role="progressbar" aria-label={t('Fetch workspace')} aria-valuemin={0} aria-valuemax={report.total} aria-valuenow={report.done}>
         <span style={{width:(report.total?100*report.done/report.total:0)+'%'}}/></div>}
@@ -425,10 +479,11 @@ export function ReleaseOverview({workspace,onOpenRepository,navigationBusy}:{wor
         <ul>{report.failures.map(({member,reason})=><li key={member.id}>{member.name} · {t(reason)}</li>)}</ul></details>
         <button disabled={fetching||navigationBusy} onClick={()=>void startFetch(true)}>{t('Retry failed')}</button></>}
     </div>}
-    {daily?<ReleaseCalendar labels={labels} production={production} members={matches} workspace={workspace} environments={environments} configs={configs} states={states}/>:<div className="release-layout"><div className="release-list" style={{'--env-count':environments.length} as React.CSSProperties}><div className="release-head"><span>{t('Repository')}</span>{environments.map(id=><span key={id}>{labels.get(id)}</span>)}</div>
-      {rows.map(m=>{const config=configs[m.repositoryId],info=states[m.id];
+    {daily?<ReleaseCalendar labels={labels} production={production} members={matches} workspace={workspace} environments={environments} configs={configs} states={states}/>:<div className="release-layout"><div className="release-list" ref={list} style={{'--env-count':environments.length} as React.CSSProperties}><div className="release-head"><span>{t('Repository')}</span>{environments.map(id=><span key={id}>{labels.get(id)}</span>)}</div>
+      {rows.map((m,index)=>{const config=configs[m.repositoryId],info=states[m.id];
         const times=configUpdateTimes(config,environments);
-        return <button key={m.id} className="release-row" aria-pressed={selected?.id===m.id} onClick={()=>setFocus(m.id)}>
+        return <button key={m.id} className="release-row" aria-pressed={selected?.id===m.id}
+          onKeyDown={e=>navigateRow(e,index)} onClick={()=>{if(draftId!==m.id)setDraftId('');setFocus(m.id);}}>
           <b>{m.name}</b>{environments.map(name=>{
             const id=name.toLowerCase(),image=config?.images?.overlays[id]?.image;
             const failed=config?.images?.overlays[id]?.error || (config?.mapping.overlays[id]&&config.error);
@@ -445,11 +500,13 @@ export function ReleaseOverview({workspace,onOpenRepository,navigationBusy}:{wor
       {matches.length>0&&<div className="repo-pagination">
         <span role="status">{t('{0}–{1} of {2} repositories',[currentPage*PAGE_SIZE+1,currentPage*PAGE_SIZE+rows.length,matches.length])}</span>
         {pages>1&&<nav aria-label={t('Repository pages')}>
-          <button aria-label={t('Previous repository page')} disabled={!currentPage} onClick={()=>setPage(currentPage-1)}>←</button>
+          <button aria-label={t('Previous repository page')} disabled={!currentPage} onClick={()=>showPage(currentPage-1)}>←</button>
           <span>{t('Page {0} of {1}',[currentPage+1,pages])}</span>
-          <button aria-label={t('Next repository page')} disabled={currentPage+1===pages} onClick={()=>setPage(currentPage+1)}>→</button>
+          <button aria-label={t('Next repository page')} disabled={currentPage+1===pages} onClick={()=>showPage(currentPage+1)}>→</button>
         </nav>}
       </div>}
-    </div>{selected&&<div><ReleaseDetails navigationBusy={navigationBusy} onOpenRepository={onOpenRepository} config={configs[selected.repositoryId]} workspace={workspace} labels={labels} production={production} environments={environments} onConfirmed={()=>{rememberEvents(workspace.id,selected.repositoryId,deploymentEvents(workspace.id,selected.repositoryId,environments,production,states[selected.id]));confirmed(n=>n+1);}} key={selected.id} member={selected} info={states[selected.id]}/></div>}</div>}
+    </div>{selected&&<div>
+      {draft&&!rows.includes(draft)&&<p className="hint" role="status">{t('Editing {0} outside the current results.',[draft.name])}</p>}
+      <ReleaseDetails onDraft={setDraftId} navigationBusy={navigationBusy} onOpenRepository={onOpenRepository} config={configs[selected.repositoryId]} workspace={workspace} labels={labels} production={production} environments={environments} onConfirmed={()=>{rememberEvents(workspace.id,selected.repositoryId,deploymentEvents(workspace.id,selected.repositoryId,environments,production,states[selected.id]));confirmed(n=>n+1);}} key={selected.id} member={selected} info={states[selected.id]}/></div>}</div>}
   </div>;
 }

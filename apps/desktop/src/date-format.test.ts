@@ -54,10 +54,10 @@ describe('shared date formatters', () => {
     expect(constructions).toBe(2);
   });
 
-  it('uses the current application language without retaining formatted output', () => {
+  it('uses the current application language without retaining formatted output', async () => {
     setLocale('en');
     expect(formatTimestamp(1700000000, 'calendar')).toBe(new Date(1700000000000).toLocaleDateString('en-US'));
-    setLocale('th');
+    await setLocale('th');
     expect(formatTimestamp(1700000000, 'calendar')).toBe(new Date(1700000000000).toLocaleDateString('th-TH'));
   });
 });

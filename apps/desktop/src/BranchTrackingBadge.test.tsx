@@ -16,10 +16,10 @@ it('does not turn absent, gone, shallow or mismatched metadata into zero counts'
   expect(renderToStaticMarkup(<BranchTrackingBadge value={tracked} oid="other"/>)).toContain('unavailable');
   expect(renderToStaticMarkup(<BranchTrackingBadge value={{...tracked,ahead:null}} oid="commit"/>)).not.toContain('class="in-sync">=</span>');
 });
-it('represents known synchronization and translates the comparison without changing ref data', () => {
+it('represents known synchronization and translates the comparison without changing ref data', async () => {
   expect(renderToStaticMarkup(<BranchTrackingBadge value={{...tracked,ahead:0,behind:0}} oid="commit"/>)).toContain('class="in-sync">=</span>');
   expect(renderToStaticMarkup(<BranchTrackingBadge value={{...tracked,ahead:0,behind:0}} oid="commit"/>)).toContain('Same commit as');
-  setLocale('th');try { const html=renderToStaticMarkup(<BranchTrackingBadge value={tracked} oid="commit"/>);expect(html).toContain('3↑');expect(html).toContain('ตาม 2');expect(html).toContain(tracked.upstream!); } finally {setLocale('en');}
+  await setLocale('th');try { const html=renderToStaticMarkup(<BranchTrackingBadge value={tracked} oid="commit"/>);expect(html).toContain('3↑');expect(html).toContain('ตาม 2');expect(html).toContain(tracked.upstream!); } finally {setLocale('en');}
 });
 
 it('keeps toolbar counts explicit at zero and never reuses a different revision', () => {
