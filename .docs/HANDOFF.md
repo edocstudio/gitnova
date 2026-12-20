@@ -4,6 +4,27 @@ Updated: 2026-12-20 (Asia/Bangkok). Read the root [AGENTS.md](../AGENTS.md)
 first. This checkpoint supplements the latest user request and live Git/process
 state. Communicate with this user in Thai.
 
+## Release workflow permissions 1.30.3
+
+Branch `fix/release-candidate-workflow-permissions` from `26f0588` (`v1.30.2`).
+[Candidate #29](https://github.com/edocstudio/gitnova/actions/runs/50636481665)
+failed validation because the read-only caller included a nested write job.
+The two entry points now call `native-checks.yml` with read access. Stable
+publication and the optional draft keep separate write permissions. The stable
+publisher explicitly stops on a moved tag or package version mismatch.
+
+Local verification passed with actionlint 1.7.9, a YAML comparison against
+`26f0588`, six offline publisher cases with a stubbed GitHub CLI, Vitest
+(118 passed) and packaging scripts (12 passed, GPG unavailable for one test).
+Built and installed Desktop/GitNova.app 1.30.3 on macOS. Verified the version,
+embedded UI, executable match and ad-hoc signature. No notarization. Native
+license inventory still lists 75 unresolved items.
+
+No push, tag changes, hosted run or publication. After PR review and merge,
+tag the matching commit `v1.30.3` and verify both the tag run and a fresh
+`release candidate` dispatch on that tag with `full` and an empty `draft_tag`.
+Rerunning the previous tag uses the previous workflow.
+
 ## Windows submodule recovery and toolbar checks 1.30.2
 
 Branch `fix/windows-submodule-recovery-and-toolbar-checks` from `32c7294`.

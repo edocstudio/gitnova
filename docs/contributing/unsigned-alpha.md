@@ -7,7 +7,7 @@ an installer. The [distribution checklist](binary-distribution.md) still applies
 
 ## Candidate pipeline
 
-`.github/workflows/ci.yml` retains full core tests on all three platforms, all
+`.github/workflows/native-checks.yml` runs full core tests on all three platforms, all
 graph workflows against the real Rust/Git bridge, native IPC/PTY tests and
 isolated Windows/Linux credential-store checks. Each job gets a disposable Git
 home with `core.autocrlf=false` and **no identity**. Existing toolchain caches
@@ -45,9 +45,10 @@ Artifact hashing reads in 1 MiB chunks rather than loading an entire installer
 into RAM. Cleanup must stop both owned native processes before acceptance can
 remain successful. The macOS ZIP is extracted before native acceptance too.
 
-Artifacts are uploaded as CI candidates only after that job passes. No workflow
-publishes a public GitHub Release. The optional release-candidate handoff can
-attach verified packages to a draft prerelease. `publicationGatePassed` remains false while manual
+Each successful packaging job uploads its candidate as a workflow artifact.
+The separate tag workflow can publish stable release notes after checks pass.
+The manual [release candidate workflow](release-candidates.md) can attach
+verified packages to a draft. `publicationGatePassed` remains false while manual
 native acceptance, dependency/asset review and trusted signing are outstanding.
 A build can succeed with known inventory gaps; do not describe that as a
 completed license audit or a public-release gate pass.
